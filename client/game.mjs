@@ -248,12 +248,30 @@ function mountBoard(material,a,r,y,w,h,depth){
   decal.updateWorldMatrix(true,false)
   boards.push({decal,w,h})
 }
-let scoreboard=texture(1536,600,c=>{
-c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240);c.font='bold 54px monospace';['TEAM   1 2 3 4 5 6 7 8 9   R H E','AWAY   0 0 0 0 0 0 0 0 0   0 4 1','HOME   1 0 0 2 0 1 0 0 X   4 9 0'].forEach((t,i)=>{c.fillStyle=i?'white':'#ffcc57';c.fillText(t,768,400+80*i)})})
+// Boards repaint from the game state: the match line score, count and bases, the last hit, or the multiplayer room.
+let boardNow=()=>({mode:'idle'})
+const liveBoards=[]
+function live(w,h,draw){
+ const m=texture(w,h,c=>draw(c,boardNow()))
+ const g=m.map.image.getContext('2d')
+ liveBoards.push(()=>{draw(g,boardNow());m.map.needsUpdate=true})
+ return m
+}
+const scoreboard=live(1536,600,(c,b)=>{
+c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240)
+c.font='bold 54px monospace'
+const rows=b.mode==='multi'?[['MULTI   '+b.code,'#ffcc57'],['PIT   '+b.pit,'white'],['BAT   '+b.bat,'white']]:(()=>{
+ const m=b.m,n=m?m.inning:0
+ const total=t=>m?m.runs[t]:0
+ const part=t=>[0,1,2].map(k=>m&&(k<n-1||k===n-1&&(t===0||m.home))?m.line[k][t]:'-').join(' ')
+ return [['TEAM   1 2 3   R','#ffcc57'],['AWAY   '+part(0)+'   '+total(0),m&&!m.home?'#7dffb0':'white'],['HOME   '+part(1)+'   '+total(1),m&&m.home?'#7dffb0':'white']]})()
+rows.forEach(([t,col],i)=>{c.fillStyle=col;c.fillText(t,768,400+80*i,1400)})})
 let brand=sign('서울특별시   GOCHEOK SKY DOME','#153451','white',1536,140)
-let distance=sign('122 m','#0b3039','#ffe275',400,144)
+let distance=live(400,144,(c,b)=>{c.fillStyle='#0b3039';c.fillRect(0,0,400,144);c.fillStyle='#ffe275';c.font='italic 900 98px Arial';c.textAlign='center';c.fillText(b.hit?b.hit.m+' m':'- m',200,106,380)})
 panel(distance,69.45,2,PI,4,1.45)
-let counts=sign('B ● ● ○   S ● ○   O ● ○','#101923','#ffcc46',1024,126)
+let counts=live(1024,126,(c,b)=>{c.fillStyle='#101923';c.fillRect(0,0,1024,126);c.fillStyle='#ffcc46';c.font='italic 900 86px Arial';c.textAlign='center'
+ const m=b.m,dots=(n,v)=>[0,1].map(k=>k<v?'●':'○').join(' ')
+ c.fillText('S '+dots(2,m?m.strikes:0)+'    O '+dots(2,m?m.outs:0)+'    '+[2,3,1].map(k=>m&&m.bags.includes(k)?'◆':'◇').join(' '),512,94,980)})
 for(let a of [PI]){
 mountBoard(scoreboard,a,97,24.3,25,9.7,1.5)
 panel(brand,96,30.2,a,25,2)
@@ -2207,7 +2225,7 @@ function scorePlay(c,msg,points){
  }else{
   m.bags=[...m.bags,0].map(v=>v+steps).filter(v=>{
    if(v<4)return true
-   m.runs[+m.home]++;return false
+   m.runs[+m.home]++;m.line[m.inning-1][+m.home]++;return false
   })
  }
  if(m.inning===3&&m.home&&m.runs[1]>m.runs[0])m.over=true
@@ -2277,12 +2295,26 @@ function missionStep(c,dt,done){
  if(c.remaining<=.9)done(c.title+' 성공! +100',1)
  else if(left>=c.limit)done('태그 아웃')
 }
-let sprint=false,lastShift=-1000,trackBall=false,landing=null
+let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey=''
+boardNow=()=>{
+ const s=room||watching,m=challenge?.match
+ if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),hit:hitInfo}}
+ return{mode:m?'match':'idle',m,hit:hitInfo}
+}
+function refreshBoards(t){
+ if(t-boardAt<400)return
+ boardAt=t
+ const b=boardNow(),m=b.m
+ const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')
+ if(key===boardKey)return
+ boardKey=key;liveBoards.forEach(f=>f())
+}
 function measureHit(){
  const h=hypot(vel.x,vel.z),t=(vel.y+Math.sqrt(vel.y**2+19.62*max(0,bp.y)))/9.81
  landing=[bp.x+t*vel.x,bp.z+t*vel.z]
  const report=round(vel.length()*3.6)+' km/h　'+round(atan2(vel.y,h)*180/PI)+'°　예상 '+round(h*t)+' m'
  latestHit={report,v:vel.toArray(),duration:min(t,120/max(h,1))}
+ hitInfo={kmh:round(vel.length()*3.6),deg:round(atan2(vel.y,h)*180/PI),m:round(h*t)}
  historyStats.top=max(historyStats.top,round(vel.length()*3.6));saveStats()
  $('#metrics').textContent=report
  $('#metrics').hidden=false
@@ -2319,7 +2351,7 @@ function fieldMenu(){
 }
 function beginChallenge(kind,ticket){
  start()
- challenge={kind,ticket,combo:kind==='종합',match:kind==='경기'?{inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
+ challenge={kind,ticket,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
  hud.className=challenge.bat?'training batting':'training fielding'
  nextBall()
 }
@@ -2624,7 +2656,7 @@ hud.addEventListener('touchend',e=>{
  }
 },{passive:false})
 let last=0,frames=0,mark=0
-function loop(t){requestAnimationFrame(loop);
+function loop(t){requestAnimationFrame(loop);refreshBoards(t)
  if(beatStart!==null&&taps.length&&performance.now()-taps[taps.length-1]>1800)selectAim(choice)
  if(t>bannerUntil)$('#callout').hidden=true
  if(t-last<(mobile||cfg.eco?32:15))return
