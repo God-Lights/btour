@@ -1,5 +1,5 @@
 -- Lobby index written by the Room Durable Object. The old duels table is no longer used.
-CREATE TABLE rooms (
+CREATE TABLE IF NOT EXISTS rooms (
  code TEXT PRIMARY KEY NOT NULL,
  title TEXT NOT NULL,
  listed INTEGER NOT NULL DEFAULT 0,
@@ -8,4 +8,4 @@ CREATE TABLE rooms (
  host_on INTEGER NOT NULL DEFAULT 0,
  updated INTEGER NOT NULL
 );
-CREATE INDEX rooms_listing ON rooms(listed,host_on,updated);
+CREATE INDEX IF NOT EXISTS rooms_listing ON rooms(listed,host_on,updated);

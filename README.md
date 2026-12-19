@@ -20,6 +20,10 @@ node tests/ping.mjs 300
 
 전체 테스트는 `npm test`로 실행할 수 있습니다. 빌드 결과는 `dist/server/index.js`입니다. 운영 환경에서는 Workers 호환 런타임, `DB`라는 D1 바인딩, `ROOMS`라는 Durable Object 바인딩(클래스 `Room`)을 사용합니다. 설정 예시는 [wrangler.example.toml](wrangler.example.toml)입니다. 별도 환경에서는 빈 DB에 `drizzle/*.sql`을 번호 순서로 적용하세요. 테스트는 외부 계정이나 운영 DB 없이 실행됩니다.
 
+## CI와 배포
+
+[ci.yml](.github/workflows/ci.yml)은 푸시마다 `npm test`를 실행하고 번들을 아티팩트로 올립니다. [deploy.yml](.github/workflows/deploy.yml)은 Actions 탭에서 수동으로만 실행되며, 시크릿 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`와 변수 `WORKER_NAME`, `D1_DATABASE_NAME`이 필요합니다.
+
 ## 주요 파일
 
 | 파일 | 역할 |
