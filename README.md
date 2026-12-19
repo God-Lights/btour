@@ -14,11 +14,16 @@ Node.js 24에서 확인했습니다. 클라이언트 라이브러리는 저장�
 node build.mjs
 node tests/auth.mjs
 node tests/room.mjs
+node tests/login.mjs
 node tests/ping.mjs 220
 node tests/ping.mjs 300
 ```
 
 전체 테스트는 `npm test`로 실행할 수 있습니다. 빌드 결과는 `dist/server/index.js`입니다. 운영 환경에서는 Workers 호환 런타임, `DB`라는 D1 바인딩, `ROOMS`라는 Durable Object 바인딩(클래스 `Room`)을 사용합니다. 설정 예시는 [wrangler.example.toml](wrangler.example.toml)입니다. 별도 환경에서는 빈 DB에 `drizzle/*.sql`을 번호 순서로 적용하세요. 테스트는 외부 계정이나 운영 DB 없이 실행됩니다.
+
+## 멀티플레이 로그인 (GL Account)
+
+멀티플레이는 GL Account(account.officialgl.com) 로그인을 씁니다. 서비스 주소 `https://btour.officialgl.com`이 `*.officialgl.com`이라 `gl_session` 쿠키 방식입니다. Worker가 쿠키를 `POST /api/internal/verify-session`으로 검증하고(결과는 45초 캐시), 사용자 식별자는 `user.id`입니다. 로그인은 사용자가 버튼을 눌렀을 때만 시작합니다. Worker 시크릿 `GL_ACCOUNT_KEY`가 필요하고, GL 쪽에 서비스 등록과 `btour.officialgl.com` 허용이 필요합니다. 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
 
 ## CI와 배포
 

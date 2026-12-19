@@ -30,8 +30,7 @@ globalThis.WebSocket=class{
   this.readyState=3;setTimeout(()=>{this.peer.readyState=3;server.webSocketClose(this.peer)},oneWay)
  }
 }
-function assertProtocols(p){assert.deepEqual(p.slice(0,1),['gl-v1']);assert(p[1].startsWith('gl.'))}
-gameSession='a'.repeat(64)
+function assertProtocols(p){assert.deepEqual(p,['gl-v1'],'no secret in the handshake; login is the same-origin cookie')}
 start()
 // A second player is a raw socket attached to the same Room, with the same link delay as the client.
 const peer=new FakeSocket(),arrivals=[]
