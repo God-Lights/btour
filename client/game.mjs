@@ -605,7 +605,7 @@ for(let i=-2;i<=2;i++){
 }
 mesh(new T.SphereGeometry(.145,12,8),'#753b21',0,-.05,.05,mitt).scale.z=.6
 const bp=ball.position,vel=new T.Vector3,origin=new T.Vector3
-let solo=null,flip=null
+let solo=null,flip=null,batted=false
 let flight='held',age=0,wait=0,slide=0,swing=0,reach=0,arm=0,skidX=0,skidZ=0,notice='',ttl=0,bounced=false
 const radiusAt=(X,Z)=>hypot(X,Z)-offset(atan2(X,Z))
 function fieldOK(){return !sit&&tour<0&&radiusAt(x,z)<69.4}
@@ -615,7 +615,7 @@ function collect(){
  flight='held';wait=reach=swing=age=arm=ttl=0;ball.visible=spot.visible=bat.visible=mitt.visible=false
 }
 function clearSports(){
- stopRunner();flip=null
+ stopRunner();flip=null;batted=false
  $('#slide').hidden=false;hudText($('#slide').firstChild,'슬라이딩')
  $('#actions').style.display='';$('#pad').style.display=''
  ignoreBag=false;clearDefense();practicing=false;resetRun();collect();slide=0;player.rotation.x=player.rotation.z=0}
@@ -1766,12 +1766,12 @@ function canFlip(){
  if(flip||state!=='play'||watching||drill||runMode||sit)return false
  if(solo?.kind==='ghost')return true
  if(solo)return false
- if(challenge)return !!challenge.bat&&!challenge.runner&&flight==='hit'
- return flight==='hit'&&offered&&(!room||room.batter)
+ if(challenge?.runner)return false
+ return batted&&(!room||room.batter)
 }
 function batFlip(){
  if(!canFlip())return
- flip=flipStart(bat,x,y+1.15,z,yaw);tell('배트 플립!',1.4)
+ flip=flipStart(bat,x,y+1.15,z,yaw);if(!solo)batted=false;tell('배트 플립!',1.4)
 }
 function soloOff(){
  solo=null;partner.visible=false;flip=null
@@ -1909,6 +1909,7 @@ for(const i of [0,2]){
  if(sit)leg.rotation.x=PI/2
  shoe.position.y=sit?.43:.088;shoe.position.z=sit?-.39:-.04
 }
+if(flight==='hit'&&!solo&&!drill&&(room?room.batter:challenge?challenge.bat:offered))batted=true
 $('#flipBat').hidden=!canFlip()
 if(solo?.kind==='catch'){catchStep(dt);soloHUD();followCamera(dt,lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
 if(challenge){trainingStep(dt);flipLocal(dt);hudText($('#status'),statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
