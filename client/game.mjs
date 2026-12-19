@@ -634,7 +634,8 @@ function judge(text){
 function readContact(){
  measureHit()
  ruling=traceHit([...bp.toArray(),...vel.toArray()])
- if(['hr','roofHR'].includes(ruling.type)&&hitInfo)hrShow={...hitInfo,at:performance.now()}
+ if(['hr','roofHR'].includes(ruling.type)&&hitInfo)hrShow={...hitInfo,at:performance.now()+ruling.time*1000}
+ else hrShow=null
  tagStart=null
 }
 function deadBall(type){
@@ -1563,7 +1564,7 @@ function physics(dt){
  else {vel.x*=.72;vel.z*=.72}
  if(vel.length()<.25){
  // A ball that comes to rest in foul ground is foul even if the trace and the fence bounce disagreed.
- if(!room&&flight==='hit'&&ruling&&!fair(bp.x,bp.z)){deadBall('foul');if(!drill)collect();break}
+ if(!room&&flight==='hit'&&ruling&&!fair(bp.x,bp.z)){hrShow=null;deadBall('foul');if(!drill)collect();break}
  flight='rest';break}
  }
  }
@@ -2456,7 +2457,7 @@ let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,board
 boardNow=()=>{
  const s=room||watching,m=challenge?.match
  const clock=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'})
- const hr=hrShow&&performance.now()-hrShow.at<12000?hrShow:null
+ const since=hrShow?performance.now()-hrShow.at:-1,hr=since>=0&&since<12000?hrShow:null
  if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo,hr,clock,who:{name:nm(1),num:s.players[1]?.number}}}
  return{mode:m?'match':'idle',m,hit:hitInfo,hr,clock,who:{name:cfg.name||'플레이어',num:cfg.num}}
 }
@@ -2616,7 +2617,8 @@ function trainingStep(dt){
     vel.set(-sin(angle)*speed,lift,-cos(angle)*speed)
     if(pts>10)historyStats.hits++;if(pts===100)historyStats.hr++
     measureHit()
-    if(pts===100&&hitInfo)hrShow={...hitInfo,at:performance.now()}
+    const path=traceHit([...bp.toArray(),...vel.toArray()])
+    hrShow=pts===100&&hitInfo&&['hr','roofHR'].includes(path.type)?{...hitInfo,at:performance.now()+path.time*1000}:null
     done(({100:'홈런',90:'3루타',75:'2루타',60:c.combo||c.match?'안타':'장타',30:'안타',10:'범타'})[pts]+(c.match?'':' +'+pts),pts)
    }else done(c.combo?'삼진':c.swing===null?'루킹 스트라이크':c.swing<0?'너무 빨라요':'너무 늦어요')
   }
