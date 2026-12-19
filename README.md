@@ -1,1 +1,33 @@
 # btour
+
+고척 스카이돔을 모티브로 만든 비공식 팬메이드 3D 야구 게임입니다. Three.js 경기장, 자유 탐험, 개인 연습, 3이닝 경기, 종합 랭킹, 멀티플레이 방과 관전을 지원합니다.
+
+**[게임 실행](https://gocheok.officialgl.com) · [멀티플레이 지연 분석 및 재현](MULTIPLAYER.md)**
+
+현재 배포본의 게임 소스 스냅샷입니다. GitHub에 커밋해도 운영 사이트에는 자동으로 반영되지 않습니다.
+
+## 빌드 및 테스트
+
+Node.js 24에서 확인했습니다. 클라이언트 라이브러리는 저장소에 포함되어 있습니다.
+
+```sh
+node build.mjs
+node tests/auth.mjs
+node tests/ping.mjs 220
+node tests/ping.mjs 300
+```
+
+전체 테스트는 `npm test`로 실행할 수 있습니다. 빌드 결과는 `dist/server/index.js`입니다. 운영 환경에서는 Workers 호환 런타임과 `DB`라는 D1 바인딩을 사용합니다. 별도 환경에서는 빈 DB에 `drizzle/*.sql`을 번호 순서로 적용하세요. 테스트는 외부 계정이나 운영 DB 없이 실행됩니다.
+
+## 주요 파일
+
+| 파일 | 역할 |
+|---|---|
+| [client/game.mjs](client/game.mjs) | 경기장 생성, 물리, 입력, 멀티플레이 동기화 |
+| [client/control.mjs](client/control.mjs) | 클라이언트와 서버의 공통 판정 로직 |
+| [client/index.html](client/index.html) | HUD, 메뉴, 터치 UI |
+| [worker.mjs](worker.mjs) | 방, 세션, 랭킹, 관전 API |
+| [drizzle](drizzle) | 테이블 생성 SQL |
+| [build.mjs](build.mjs) | 정적 파일과 공통 모듈을 Worker로 묶는 스크립트 |
+
+운영 데이터, 세션, 배포용 프로젝트 설정과 인증 정보는 포함하지 않았습니다. Three.js 및 글꼴 라이선스는 [client/LICENSE](client/LICENSE)와 [client/font-license.txt](client/font-license.txt)에 있습니다.

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict'
+const noop=()=>{},ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop})
+let listeners={}
+function listen(t,cb){listeners[t]=cb}
+function elem(){return {style:{},firstChild:{},children:[],append(b){this.children.push(b)},prepend:noop,querySelector:elem,getContext:k=>k==='2d'?ctx:null,addEventListener:listen,setAttribute:noop,insertAdjacentHTML:noop}}
+let els={}
+Object.assign(globalThis,{document:{addEventListener:listen,createElement:elem,createElementNS:elem,querySelector:q=>els[q]??=elem(),body:elem()},Image:class{},innerWidth:860,innerHeight:390,devicePixelRatio:1,matchMedia:()=>({matches:true}),requestAnimationFrame:noop})
+globalThis.window=globalThis;window.addEventListener=listen
+for(let k of ['onresize','onkeydown','onkeyup','onblur','onpointerdown','onpointermove','onpointerup','onpointercancel'])globalThis[k]=null
+const oldElem=elem
+elem=()=>Object.assign(oldElem(),{getAttribute:noop,dataset:{},querySelectorAll(){return this.children},matches(){return false},closest(){return null},getClientRects(){return [1]},click(){this.onclick?.()},focus(){document.activeElement=this},showModal(){this.open=true},close(){this.open=false;listeners.close()}})
+globalThis.MutationObserver=class {observe(){}}
+document.activeElement=document.body=elem()
+document.createElement=elem
+document.exitPointerLock=()=>{document.pointerLockElement=null;listeners.pointerlockchange()}

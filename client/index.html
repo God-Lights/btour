@@ -1,0 +1,253 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>GOCHEOK SKY DOME 3D</title>
+<style>
+@font-face{font-family:B;src:url(title.woff2)}*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#120d15;color:white;font:16px Arial,sans-serif;overflow:hidden}canvas,#menu,#hud,#modal{position:fixed;inset:0}#menu{background:linear-gradient(90deg,#080812f7,rgba(13,7,17,.77) 23%,transparent 62%),linear-gradient(0deg,#090811dc,transparent 27%);padding:0 6vw;display:flex;flex-direction:column;justify-content:center;align-items:flex-start} [hidden]{display:none!important}
+header,footer,#bar{position:absolute;left:6vw;right:5vw;display:flex;align-items:center;gap:12px}header{top:5%;font:bold 14px Arial;letter-spacing:2px}footer{bottom:4%;font-size:13px;color:#dedbe0}i{flex:1}svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}header svg{width:34px;height:34px}h1{font:clamp(60px,min(10vw,14vh),162px)/.86 B;margin:0 0 5vh;letter-spacing:-.025em}em{font:.47em B;background:#ba1046;padding:0 .22em;display:inline-block;transform:skew(-7deg);vertical-align:12%;letter-spacing:0}button,input,select{font:inherit;color:white;border:1px solid #ffffff30;background:#15141cda;border-radius:8px;padding:12px;cursor:pointer}button{display:flex;gap:15px;align-items:center;justify-content:center;font-weight:bold}nav button{width:clamp(245px,24vw,370px);justify-content:flex-start;margin:8px 0;padding:0 22px;height:clamp(42px,6.6vh,70px);font-size:18px;backdrop-filter:blur(10px)}button.primary{background:linear-gradient(115deg,#d31850,#8b0032);border-color:#ff749a77}button:hover,button:focus-visible{background:#aa1245;outline:1px solid white}kbd{margin-left:auto;font:12px Arial;border:1px solid #fff8;padding:4px 7px;border-radius:4px}#modal{background:#080710aa;display:grid;place-items:center}article{background:#17141ef7;border:1px solid #ffffff30;border-radius:18px;width:min(390px,94vw);padding:24px;max-height:96dvh;overflow:auto;touch-action:pan-y}article *{touch-action:pan-y}article button,input,select{width:100%;margin-top:10px}h2{margin:0 0 16px}p{line-height:1.8}input{user-select:text}#bar{top:4%;left:3%;right:3%;gap:6px}#bar button{padding:10px}span,#hint{background:#100e19ca;border-radius:8px;padding:10px;font-size:14px}#hint{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);white-space:nowrap}#pad,#actions{position:absolute;bottom:8%;display:none}#pad{left:6%;width:112px;height:112px;border-radius:50%;border:2px solid #fff8;background:#1115}#stick{position:absolute;inset:31px;border-radius:50%;background:#fffc}#actions{right:4%;gap:8px}#actions button{border-radius:50%;width:62px;height:62px;font-size:14px}#shot{position:absolute;right:4%;bottom:5%;display:flex;gap:8px}
+@media(pointer:coarse),(max-width:760px){#actions,#pad{display:flex}kbd{display:none}#hint{bottom:1%;font-size:12px}#bar{font-size:13px}#bar button{padding:7px}#bar span{font-size:12px;padding:7px}}
+@media(max-height:600px){header{top:2%;font-size:11px}header svg{width:24px}footer{bottom:2%;font-size:11px}nav button{height:9vh;margin:5px 0;font-size:15px}h1{font-size:17vh;margin-bottom:3vh}}
+@media(orientation:portrait){h1{font-size:18vw}#menu{background:linear-gradient(0deg,#0a0711ea 10%,#10081577 60%,transparent);justify-content:end;padding-bottom:15vh}nav,nav button{width:100%}footer{font-size:11px}#bar{flex-wrap:wrap}}
+#compare{display:flex;gap:5px;position:absolute;bottom:5%;left:50%;transform:translateX(-50%)}
+#compare button{min-width:44px;height:44px;background:#180f1eef}
+#compare button:nth-child(odd){font-size:25px}
+#compare #allSeats{background:#941139;font-size:14px}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}
+#choices button{flex-direction:column;gap:5px;margin:0;padding:12px 4px}
+#choices small,.note{font-weight:400;color:#ccc4cf;font-size:13px;line-height:1.5}
+#choices small{color:#efb4c9}
+@media(max-width:550px){#compare{bottom:1%}#hud:has(#compare:not([hidden])) #pad,#hud:has(#compare:not([hidden])) #actions{bottom:16%}}
+#sports,#status{position:absolute;left:50%;transform:translateX(-50%);display:flex;white-space:nowrap;gap:6px;bottom:4%}
+#sports button{padding:10px 13px;min-height:48px;gap:8px;background:#180f1ee8}
+#sports button:nth-child(2),#sports button:active{background:#ac1344}
+#status{bottom:calc(4% + 56px);border-radius:20px;padding:7px 15px;background:#110f19d9;font-size:14px;pointer-events:none}
+#status.go{background:#ffe074;color:#211408;font-weight:bold}
+#hud:has(#sports:not([hidden])) #act{display:none}
+@media(pointer:coarse),(max-width:760px){#sports button{font-size:13px;min-width:52px;padding:7px}#sports{gap:4px}#status{font-size:12px}}
+@media(max-width:610px){#hud:has(#sports:not([hidden])) #pad,#hud:has(#sports:not([hidden])) #actions{bottom:calc(4% + 64px)}#status{bottom:auto;top:23%}}
+#duel{background:#971040}#sports button:nth-child(3){background:#a91949}#returnBox{border-color:#ffc78b}
+@media(max-width:840px){#sports button{min-width:0;font-size:13px;padding:6px}#sports kbd{display:none}#bar{flex-wrap:wrap}}
+@media(max-width:380px){#sports button{font-size:12px;padding:4px}}
+#sports button:disabled{opacity:.48;cursor:default}#safe{position:absolute;top:23%;left:50%;transform:translateX(-50%) skew(-6deg);background:#980334f2;padding:10px 24px;white-space:nowrap;font-size:clamp(20px,3.5vw,42px);border-bottom:3px solid #ffd464;pointer-events:none}
+#sports #advance{background:#a41346}
+@media(max-width:850px){#sports{gap:3px}#sports button{font-size:12px;padding:4px}}
+@media(max-width:610px){#safe{top:34%}#sports{white-space:normal;width:97%;justify-content:center}}
+article:has(#aim){width:min(94vw,570px);padding:16px}
+article:has(#aim) h2{margin:0 0 12px;font-size:20px}
+#aim{display:grid;grid-template-columns:48% 1fr;align-items:center;gap:16px;font-size:14px}
+#aim p{color:#ded8df;line-height:1.6}
+#nine{display:grid;position:relative;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(5,1fr);gap:3px;aspect-ratio:.92;width:min(100%,65dvh);justify-self:center}
+#nine:after{content:'';position:absolute;inset:20%;border:2px solid white;pointer-events:none;border-radius:4px}
+#nine button{margin:0;padding:0;background:#393443;border-radius:4px;touch-action:manipulation}
+#nine .outside{background:#152c41;color:#9fd5ff;font-size:12px}
+#nine button[aria-pressed=true]{background:#bb1248;color:white;box-shadow:inset 0 0 0 2px #ffd975}
+#pace{color:#ffdc83;font-size:13px;min-height:20px}
+#release{touch-action:manipulation;min-height:46px}
+@media(max-width:500px){#aim{grid-template-columns:1fr;text-align:center}#nine{width:min(100%,35dvh)}#aim p{margin:6px 0}}
+@media(max-height:405px){article:has(#aim){padding:9px 14px}article:has(#aim) h2{display:none}#nine{width:min(100%,79dvh)}}
+#callout{pointer-events:none;position:absolute;top:16%;left:50%;transform:translateX(-50%);display:flex;gap:46px;align-items:center;background:#100c19ef;padding:35px 47px;border-radius:12px;border-left:5px solid #e81752;white-space:nowrap}
+#judgement{display:block;font-size:clamp(18px,3vw,32px);font-weight:900}
+#detail{color:#ffd87d;font-size:12px}
+#plot{width:28px;height:41px;position:relative;border:1px solid #fff;background:linear-gradient(90deg,transparent 32%,#fff5 32% 34%,transparent 34% 66%,#fff5 66% 68%,transparent 68%),linear-gradient(transparent 32%,#fff5 32% 34%,transparent 34% 66%,#fff5 66% 68%,transparent 68%)}
+#plot i{position:absolute;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid #ffcb54;border-radius:50%}
+#plot #actual{width:7px;height:7px;background:white;border:none}
+#callout.homer{top:12%;background:linear-gradient(115deg,#650028,#bc1244);text-align:center;border:0;border-bottom:3px solid #ffdc6e;transform:translateX(-50%) skew(-6deg)}
+.homer #judgement{font:clamp(36px,7vw,78px)/1 B}
+#hud:has(#callout.homer:not([hidden])) #safe{top:45%}
+html,body{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas,#hud,#pad,#stick,#hud button,#shot button,#aim button,#aim #release{touch-action:none}
+#stick,#hint,#safe,#callout,#bar span{pointer-events:none}
+#stick{will-change:transform}
+#hud button,#aim button{-webkit-touch-callout:none;-webkit-user-select:none}
+#hud button:active,#aim button:active{background-color:#b91a50;border-color:#ffda91}
+article{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+article input,article select{font-size:16px;-webkit-user-select:text;-webkit-touch-callout:default}
+#modal input[type=range]{touch-action:none}
+@media(any-pointer:coarse),(max-width:760px){
+ :root{--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));--b:max(10px,env(safe-area-inset-bottom));--t:max(8px,env(safe-area-inset-top))}
+ #bar,header{top:var(--t);left:var(--l);right:var(--r);flex-wrap:wrap}
+ footer{bottom:var(--b);left:var(--l);right:var(--r)}
+ #bar button{min-height:40px;min-width:40px;padding:7px}
+ #actions,#pad{display:flex;bottom:calc(var(--b) + 10px)}
+ #pad{left:calc(var(--l) + 10px);width:clamp(90px,27dvh,120px);height:auto;aspect-ratio:1}
+ #stick{inset:28%}
+ #actions{right:calc(var(--r) + 8px)}
+ #sports,#compare,#shot{bottom:var(--b)}
+ #status{bottom:calc(var(--b) + 54px)}
+ #sports button{min-height:44px;min-width:43px;white-space:normal;word-break:keep-all}
+ #menu{padding-left:calc(var(--l) + 12px);padding-right:calc(var(--r) + 12px)}
+ #menu nav button{min-height:36px}
+ #menu kbd,#sports kbd{display:none}
+ #shot{right:var(--r)}
+}
+@media(max-width:850px) and (orientation:landscape){
+ #sports{width:calc(100% - var(--l,12px) - var(--r,12px) - 242px);justify-content:center;left:52%}
+ #sports button{font-size:12px;padding:4px;line-height:1.25}
+ #actions button{width:52px;height:52px}
+ #hud:has(#sports:not([hidden])) #pad,#hud:has(#sports:not([hidden])) #actions{bottom:calc(var(--b) + 8px)}
+ #status{top:auto;bottom:calc(var(--b) + 52px)}
+}
+@media(max-width:740px){
+ #sports{width:calc(100% - var(--l) - var(--r));left:50%;justify-content:center;gap:4px}
+ #sports button{min-width:0;flex:1;max-width:92px}
+ #status{pointer-events:none}
+ #hud:has(#sports:not([hidden])) #pad,#hud:has(#sports:not([hidden])) #actions{bottom:calc(var(--b) + 60px)}
+ #status{top:auto;bottom:calc(var(--b) + 54px);max-width:45vw;white-space:normal;text-align:center}
+ #bar{gap:4px}#bar button{font-size:12px}
+}
+@media(max-width:480px){
+ #sports button{font-size:12px;padding:3px;min-width:0;flex:1}
+ #bar i{display:none}#bar{justify-content:center}
+ #hud:has(#compare:not([hidden])) #pad,#hud:has(#compare:not([hidden])) #actions{bottom:calc(var(--b) + 60px)}
+ #callout{top:21%}
+}
+article:has(#roomsPanel){width:min(94vw,510px)}
+.roomTools,.roomsTitle,.roomRow{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.roomTools button{margin:0;flex:1}
+.roomsTitle{margin:15px 0 8px;color:#eae1e8}
+.roomsTitle button{background:none;margin:0;width:auto;border:none;color:#ffabc2;font-size:14px;padding:10px}
+#roomList{max-height:min(38dvh,325px);overflow-y:auto;overscroll-behavior:contain}
+#roomList p{padding:22px 14px;border:1px dashed #ffffff30;border-radius:10px;text-align:center;margin:0;color:#dbced5}
+.roomRow{border-radius:10px;padding:12px;background:#2c2632;margin-bottom:6px}
+.roomRow>div{min-width:0}
+.roomRow b{display:block;overflow-wrap:anywhere}
+.roomRow small,#listState,.roomNote,#roomError{display:block;color:#c7bac9;margin-top:6px;font-size:13px;line-height:1.45}
+.roomRow button{margin:0;width:auto;min-width:76px;flex-shrink:0;background:#a81342}
+.roomRow button:disabled{background:#3b3640;color:#b6afba;cursor:default}
+#roomError{color:#ff91ac}
+@media(max-height:490px) and (orientation:landscape){
+ #menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:min(68vw,540px)}
+ #menu nav button{margin:0;min-height:36px;width:100%;padding:0 12px;gap:8px}
+ #menu nav button:first-child{grid-column:auto}
+ #menu h1{font-size:14dvh;margin-bottom:2vh}
+ article:has(#roomsPanel){padding:12px 18px}
+ article:has(#roomsPanel) h2{margin:0 0 8px;font-size:19px}
+ .roomsTitle{margin:2px 0}
+ #roomList{max-height:33dvh}
+}
+#sports:has(#exitRun:not([hidden])){width:min(96vw,590px);left:50%;justify-content:center}
+#sports #retryRun{background:#a81346}
+@media(max-height:600px) and (orientation:landscape){#menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:min(76vw,540px)}#menu nav button{width:100%;margin:0;padding:0 10px}}
+@media(max-height:740px) and (orientation:portrait){#menu{padding-bottom:10vh}#menu h1{font-size:15vw;margin-bottom:2vh}#menu nav button{height:6.7vh;margin:5px 0}}
+#radar{pointer-events:none;position:absolute;inset:auto;right:var(--r,3%);top:calc(var(--t,4%) + 53px);width:clamp(90px,25dvh,176px);height:auto}
+.training #sports button:not(#hitBall,#throwBall,#catchBall),.training #actions,.training #duel,.training #photo,.training #help,.batting #pad,.fielding #hitBall,.batting #throwBall,.batting #catchBall{display:none!important}
+.training #sports{width:auto;left:50%}
+.training #sports button{min-width:138px;background:#ba1046}
+.training #sports button:disabled{background:#201a28}
+.gold,#err{color:#ffdb86}.record{border-radius:12px;padding:16px;background:linear-gradient(115deg,#a8093d,#5e0c30)}
+.record h3{margin:6px 0;font-size:23px}.note{font-size:14px;color:#ded3df;line-height:1.55}
+.board>div{display:grid;grid-template-columns:34px 1fr auto;padding:11px;border-bottom:1px solid #ffffff24;font-variant-numeric:tabular-nums}
+#menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(560px,88vw);gap:8px}
+#menu nav button{width:100%;margin:0;height:clamp(38px,7dvh,64px);padding:0 14px;gap:10px;white-space:nowrap}
+@media(max-width:540px){#menu nav button{padding:0 7px;font-size:15px;gap:6px}#menu nav button svg{width:19px}#radar{top:105px;width:98px}.training #radar{top:65px}}
+@media(max-height:500px){#menu nav{gap:4px;width:min(80vw,490px)}#menu nav button{height:10dvh;min-height:30px}#menu h1{font-size:14dvh;margin-bottom:2vh}#radar{width:23dvh}}
+#reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;border:1px solid #201221;box-shadow:0 0 0 2px #0004;background:#fff;pointer-events:none;z-index:3}
+#keyGuide{width:min(94vw,520px);max-height:88dvh;background:#1b1621;color:white;border:1px solid #ffffff38;border-radius:18px;padding:0 22px 14px;overscroll-behavior:contain}
+#keyGuide,#keyGuide *{touch-action:pan-y}
+#keyGuide::backdrop{background:#090710ba}
+.keyHead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;padding:16px 0;background:#1b1621;border-bottom:1px solid #ffffff25}
+.keyHead h2{margin:0}
+#keyGuide h3{color:#ff91b5;font-size:16px;margin:18px 0 4px}
+#keyGuide p{line-height:2.1;margin:0;word-break:keep-all}
+#keyGuide kbd{display:inline-block;background:#3e3247;line-height:1.15;font-size:14px}
+#keysMenu{font-size:14px;padding:7px 10px}
+@media(any-pointer:fine){
+ button[data-hot]:after{content:attr(data-hot);border:1px solid #ffffff54;color:#fff;border-radius:4px;min-width:17px;font:13px/19px monospace;padding:0 2px}
+ nav button[data-hot]:after{margin-left:auto}
+ nav kbd{display:none}
+ #choices button[data-hot]:after{position:absolute;right:5px;top:5px}
+ #choices button[data-hot]{position:relative;padding-right:28px}
+ .roomTools button[data-hot]{padding:10px 5px;gap:4px}
+}
+@media(pointer:coarse) and (max-width:760px){#keysMenu{display:none}}
+#ballArrow,#metrics{position:absolute;pointer-events:none;z-index:2}
+#ballArrow{top:50%;left:50%;font-size:22px;color:#ffdb6b;text-shadow:0 1px 4px #000}
+#metrics{top:calc(var(--t,4%) + 54px);left:var(--l,3%);font:bold 14px Arial;color:#ffe19a}
+#hud.baserun #sports button:not(#advance,#slide),#hud.baserun #pad{display:none!important}
+#hud.baserun #sports #advance:not([hidden]),#hud.baserun #sports #slide:not([hidden]),#hud.fielding #sports #relay:not([hidden]),#hud.fielding #sports #slide:not([hidden]){display:flex!important}
+#hud.fielding #sports button,#hud.baserun #sports button{min-width:90px}
+#hud.fielding #actions{display:flex!important}
+#hud.fielding #act{display:none}
+#menu nav button:nth-last-child(-n+2){background:linear-gradient(110deg,#761839,#33132be8)}
+@media(max-height:540px) and (orientation:landscape){#menu nav button{height:8dvh;min-height:27px}#menu h1{font-size:12dvh}}
+@media(max-width:550px){#metrics{font-size:12px;top:105px}#hud.training #zone{font-size:12px}}
+#replay{position:static;width:100%;height:auto;border-radius:10px}
+.watch #actions,.watch #pad,.watch #bar button:not(#pause){display:none!important}
+article input[type=checkbox]{width:auto;margin:10px 10px 10px 0}
+.roomRow button{min-width:54px;padding:9px 6px}
+.roomRow>div{flex:1}
+@media(max-width:400px){#menu nav button{font-size:13px;padding:0 5px;gap:4px}}
+@media(pointer:fine){#baseSelect{display:none}}
+@media(max-width:850px) and (orientation:landscape){#sports:has(#baseSelect:not([hidden])) button{padding:3px;font-size:12px}}
+@media(max-height:460px){#aim select{padding:4px;margin-top:4px}#aim p{margin:4px 0}}
+.rankName{overflow-wrap:anywhere;padding-right:6px;font-weight:bold}.rankName small{display:block;font:12px monospace;color:#c2b8c7;margin-top:4px}.board>div{align-items:center}
+.accountBar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;background:#352232;padding:8px 12px;border-radius:9px}
+.accountBar strong{overflow-wrap:anywhere;color:#ffdd9c}
+.accountBar button{margin:0;width:auto;padding:8px;font-size:14px}
+.roster{font-size:14px;line-height:1.85;background:#281f2b;border-radius:10px;padding:10px 14px}
+</style>
+<section id=menu><header><svg viewBox="0 0 40 40"><path fill="#ba1046" d="M3 4H37V23L20 37 3 23Z"/><path stroke-width="4" d="M15 11L12 24M27 11L24 24M14 17H25"/></svg> HEROES <i></i><button id=keysMenu>단축키　/</button><button id=full title="전체 화면">⛶</button></header>
+<h1>GOCHEOK<br>SKY DOME <em>3D</em></h1><nav></nav>
+<footer>실제 구장과 차이가 있는 비공식 팬메이드 가상 경기장입니다.<i></i>V 5.0</footer></section>
+<section id=hud hidden><span id=metrics hidden></span><div id=ballArrow hidden>▲</div><div hidden id=reticle></div><canvas hidden id=radar width=320 height=320 aria-label="공과 내 위치"></canvas><div id=bar><span id=zone></span><span id=fps></span><i></i><button id=duel>멀티플레이</button><button id=view></button><button id=photo>포토</button><button id=help>?</button><button id=pause>Ⅱ</button></div><div hidden id=compare><button id=prevSeat aria-label="이전 시점">‹</button><button id=allSeats>투어 목록</button><button id=nextSeat aria-label="다음 시점">›</button></div><div id=status hidden></div><div id=callout hidden role=status><div id=plot><i id=target></i><i id=actual></i></div><div><b id=judgement></b><small id=detail></small></div></div><strong id=safe hidden></strong><div id=sports hidden><button id=lead hidden>리드<kbd>Q</kbd></button><button id=backBase hidden>귀루<kbd>E</kbd></button><button id=retryRun hidden>다시 도전</button><button hidden id=advance>진루<kbd>R</kbd></button><button hidden id=finish>주루 종료</button><button id=absPitch hidden>ABS 투구</button><button id=returnBox>타석으로</button><button id=slide>슬라이딩<kbd>C</kbd></button><button id=throwBall>슈팅<kbd>F</kbd></button><button id=loft hidden>기본 타구</button><button id=hitBall>배팅<kbd>B</kbd></button><button id=exitRun hidden>연습 종료</button><button id=baseSelect hidden>지정 송구</button><button id=relay hidden>병살 시도<kbd>2</kbd></button><button id=recall hidden>회수<kbd>K</kbd></button><button id=catchBall>캐칭<kbd>G</kbd></button></div><div id=hint></div><div id=pad><div id=stick></div></div><div id=actions><button id=act>착석</button><button id=jump>점프</button></div></section>
+<div id=shot hidden><button id=snap>사진 저장</button><button id=back>닫기</button></div><section id=modal hidden><article></article></section>
+<style>
+#intro{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 59%,#490d26,#180c1a 52%,#090811);display:grid;place-content:center;justify-items:center;color:white;transition:opacity .18s}
+#intro.ready{opacity:0;pointer-events:none}
+#intro strong{font:clamp(29px,6vw,55px)/1 B;letter-spacing:-.02em}
+#intro small{font-size:14px;color:#f7dce6;letter-spacing:.08em}
+#track{position:relative;width:min(74vw,410px);height:clamp(90px,21vh,142px);border-bottom:3px solid #dc3967;margin:0 0 22px}
+#track:after{content:'';position:absolute;right:3%;bottom:0;width:31px;height:6px;background:#fff;transform:skew(-30deg)}
+#runner{position:absolute;bottom:0;height:min(128px,26vw,21vh);aspect-ratio:1;animation:dash 1.12s linear infinite;z-index:1}
+#runner img{width:100%;position:absolute;bottom:0;image-rendering:pixelated;opacity:0;animation:stride 1.12s steps(1) infinite;animation-delay:calc(var(--n) * .14s)}
+@keyframes stride{0%{opacity:1}12.5%,100%{opacity:0}}
+@keyframes dash{0%{transform:translateX(0)}86%,100%{transform:translateX(calc(min(74vw,410px) - 100%))}}
+#intro button{margin-top:16px}
+article h2:has(img){display:flex;align-items:center;gap:14px}
+article h2 img{width:64px;image-rendering:pixelated}
+@media(prefers-reduced-motion:reduce){#runner,#runner img{animation:none}#runner img:first-child{opacity:1}}
+</style>
+<dialog id="keyGuide" aria-labelledby="keysTitle">
+<div class="keyHead"><h2 id="keysTitle">단축키</h2><button id="keysClose">닫기　Esc</button></div>
+<h3>메뉴와 설정</h3>
+<p><kbd>1–9 · 0</kbd> 메인 메뉴 순서대로 실행<br><kbd>1–9 · 0</kbd> 창 안의 표시된 버튼 실행<br><kbd>Tab / Shift+Tab</kbd> 다음 / 이전 항목<br><kbd>방향키</kbd> 항목 이동 · 설정값 변경<br><kbd>Enter</kbd> 선택 · 입력 완료　<kbd>Esc</kbd> 닫기<br><kbd>/</kbd> 단축키 열기·닫기　<kbd>Y</kbd> 전체 화면</p>
+<h3>이동과 시점</h3>
+<p><kbd>W A S D</kbd> 이동　<kbd>Shift</kbd> 달리기　<kbd>Space</kbd> 점프<br>마우스 이동 · 방향키로 둘러보기<br><kbd>V</kbd> 관람 중에만 시점 전환　<kbd>Z</kbd> 마우스 중앙 고정<br><kbd>Alt</kbd> 누르는 동안 커서 사용　<kbd>Esc</kbd> 잠금 해제와 메뉴 열기<br><kbd>U</kbd> 일시정지 · 방 메뉴　<kbd>I</kbd> 도움말　<kbd>O</kbd> 규칙</p>
+<h3>타격 · 투구 · 수비</h3>
+<p><kbd>T</kbd> 타석·마운드 이동　<kbd>H</kbd> 타구 높이 변경<br><kbd>B</kbd> 또는 좌클릭으로 투구 시작 · 스윙<br><kbd>J</kbd> ABS 투구　<kbd>H</kbd> 구종 전환　<kbd>1–9</kbd> 존 선택　<kbd>방향키</kbd> 유인구 포함 조준<br><kbd>F / Space</kbd> 같은 박자로 세 번 눌러 투구<br><kbd>F / 좌클릭</kbd> 캐치 · 송구　<kbd>G</kbd> 캐치 연습<br><kbd>1–4</kbd> 1·2·3루와 홈 송구　<kbd>K</kbd> 회수<br><kbd>C</kbd> 다이빙　<kbd>Space</kbd> 점프 캐치<br><kbd>Q</kbd> 공 추적 전환　<kbd>Shift 두 번</kbd> 달리기 고정</p>
+<h3>주루</h3>
+<p><kbd>R</kbd> 진루 · 정지 · 도루 · 태그업　<kbd>C</kbd> 슬라이딩<br><kbd>Q</kbd> 리드　<kbd>E</kbd> 귀루　<kbd>T</kbd> 재도전 · 다음 투구<br><kbd>X</kbd> 주루 또는 주루 연습 종료</p>
+<h3>멀티플레이</h3>
+<p><kbd>M</kbd> 로비 · 방 메뉴　<kbd>N</kbd> 방 만들기<br><kbd>J</kbd> 코드 참가　<kbd>R</kbd> 목록 새로고침<br>공개 방은 Tab으로 고른 뒤 Enter로 참가하세요.</p>
+<h3>관람과 사진</h3>
+<p><kbd>E</kbd> 착석 · 일어나기　<kbd>[ ]</kbd> 투어 전환　<kbd>L</kbd> 투어 목록<br><kbd>P</kbd> 포토 모드 전환　<kbd>K / Enter</kbd> 사진 저장</p>
+</dialog>
+<section id="intro" role="status">
+<strong>GOCHEOK SKY DOME</strong>
+<div id="track" aria-hidden="true"><div id="runner"></div></div>
+<small id="loading">경기장을 준비하고 있어요</small>
+<button id="retry" hidden>다시 시도</button>
+</section>
+<script type="module">
+const intro=document.querySelector('#intro'), runner=document.querySelector('#runner')
+const frames=Array.from({length:8},(_,i)=>{
+ const img=new Image()
+ img.alt=''
+ img.style.setProperty('--n',i)
+ img.src='./pixel/run_0'+(i+1)+'.png'
+ runner.append(img)
+ return img.decode().catch(()=>{})
+})
+const game=import('./game.mjs')
+try{
+ await game
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+ const hide=()=>{intro.classList.add('ready');setTimeout(()=>intro.remove(),210)}
+ const left=1120-(runner.getAnimations()[0]?.currentTime??1120)
+ if(left>0){intro.querySelector('small').textContent='입장 준비 완료';intro.onclick=hide;setTimeout(hide,left)}
+ else hide()
+}catch(e){
+ console.error(e)
+ document.querySelector('#loading').textContent='경기장을 불러오지 못했어요'
+ const retry=document.querySelector('#retry')
+ retry.hidden=false;retry.onclick=()=>location.reload()
+}
+</script></html>

@@ -1,0 +1,9 @@
+/dist/
+
+.openai/
+.env*
+.dev.vars*
+.wrangler/
+node_modules/
+*.sqlite*
+.ping-*.mjs
