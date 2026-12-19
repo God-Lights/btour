@@ -37,12 +37,12 @@ function texture(w,h,draw){let el=document.createElement('canvas');el.width=w;el
 const field=texture(3072,3072,c=>{
 c.scale(20,20);c.translate(76.8,76.8)
 function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill()}
-c.fillStyle='#9b3042';c.fillRect(-80,-80,160,160)
+c.fillStyle='#a2492f';c.fillRect(-80,-80,160,160)
 c.beginPath();for(let i=0;i<=360;i++){let a=i*PI/180,r=66+offset(a);c.lineTo(r*sin(a),r*cos(a))}c.closePath();c.fillStyle='#4f8b43';c.fill()
-c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd671d';c.fillRect(j,-80,4,160)}
+c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}
 for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('키움 히어로즈',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
 c.restore()
-let clay='#c98655'
+let clay='#c8703d'
 c.beginPath();c.moveTo(-2,53);c.lineTo(-22,33);c.arc(0,32.6,27,-2.98,-.16);c.lineTo(22,33);c.lineTo(2,53);c.closePath();c.fillStyle=clay;c.fill()
 c.save();c.translate(0,31.6);c.rotate(PI/4);c.fillStyle='#44884a';c.fillRect(-12,-12,24,24);c.restore()
 for(let s of [-1,1]){disk(s*19.4,31.6,4,clay);c.strokeStyle='white';c.lineWidth=.16;c.beginPath();c.moveTo(0,51);c.lineTo(s*76,-25);c.stroke();c.strokeRect(s*.4,50,s*1.2,2)}
@@ -58,6 +58,7 @@ const light='#ffffff',steel='#535866',dark='#20212e',wine='#861538',stone='#7778
 materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
 let ribbon=sign('KIWOOM    •    HEROES',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
+const wallAds=[ad,sign('KIWOOM HEROES','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('HEROES','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
 function panel(m,r,y,a,w,h){let R=r+offset(a);mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a)).rotation.y=face(a,r)+PI}
 function height(r){return 68-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
@@ -70,6 +71,8 @@ if(j<14&&cos(a)>.05)return ['#899198','#92989c','#808a94'][k%3]
 if(j<10)return ['#536a7e','#496175','#63788c'][k%3]
 return ['#52677b','#3c5568','#586f84'][k%3]
 }
+// Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
+const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
 const arches=[]
 for(let n=-9;n<=9;n++){
 let z=n*10,span=Math.sqrt(101**2-z*z)
@@ -123,10 +126,12 @@ beam('#96989b',p(b,j*9),p(a,(j+1)*9),.25)
 }
 for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
-if(i%4===0&&!gap(a)&&!blind(a))for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
-if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
+const lowWall=cheerSector(floor(i/4))
+if(i%4===0&&!gap(a)&&!blind(a)&&!lowWall)for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
+if(lowWall){ring('#102955',70,.6,3.1,1.2,.4,a);ring('#fac439',70,1.25,3.1,.13,.5,a)}
+else if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
-if(i%4===2&&cos(a)<0)panel(ad,69.57,1.88,a,8.4,1.05)
+if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
 if(gap(a)||blind(a))continue
 let deck=tier(13,a)
 if(i%4){
@@ -149,6 +154,7 @@ let a=i*step
 if(gap(a+step/2))continue
 for(let j=0;j<26;j++){
 if(blind(a+step/2)&&j<14)continue
+if(j<3&&cheerSector(i))continue
 let r=72+j,y=tier(j,a+step/2)
 if(j>=14)r+=3
 for(let k=0;k<6;k++){
@@ -177,11 +183,26 @@ ring(col,r+.2,y+.54,.55,.6,.11,t);ring(col,r,y+.28,.55,.12,.46,t);ring(dark,r,y+
 let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
 for(let j=0;j<6;j++)ring(stone,85.8+j*.5,tier(13,a)+.25*j,2.5,1+j*.5,.54,a)
 }
+// Cheering platforms: the grey deck in front of the cheering blocks, with a LED fascia and speakers.
+const stageBoards=[sign('KIWOOM HEROES  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
+for(const [n,a0] of [[0,6*step],[1,27*step]]){
+ for(let k=0;k<18;k++){
+  const t=a0+(k+.5)*step/6,w=73*step/6+.06
+  ring('#6b7482',73,STAGE_Y/2,w,STAGE_Y,3.02,t)
+  ring('#a3adbb',73,STAGE_Y+.02,w,.06,3.02,t)
+  ring('#d5dbe2',71.75,STAGE_Y+.55,w,.05,.05,t)
+  if(k%3===0)ring('#d5dbe2',71.75,STAGE_Y+.28,.05,.55,.05,t)
+ }
+ for(const d of [.26,.78])panel(stageBoards[n],71.45,STAGE_Y-.6,a0+3*step*d,16,1.1)
+ for(const d of [.03,.97])ring('#15171d',73.2,STAGE_Y+.95,1.1,1.9,.95,a0+3*step*d)
+}
 // Short runs follow the angled backstop, keeping stair openings clear.
 const rails=[]
 for(let i=-9;i<9;i++){
  let a=i*step,b=a+step
  for(let r of [71.53,78.51]){
+ // The platform has its own railing; the stair rail would poke through its deck.
+ if(r<75&&cheerSector((i+36)%36))continue
  let h=tier(r<75?0:7,a+step/2),at=(t,y)=>[(r+offset(t))*sin(t),y,(r+offset(t))*cos(t)]
  for(let k=0;k<=6;k++){
  let t=a+.016+(step-.032)*k/6
@@ -260,16 +281,50 @@ for(let j=0;j<4;j++){beam('#95999b',p(t,j*10),p(u,j*10+10),.26);beam('#95999b',p
 }
 
 
+// Dugouts follow the reference photos: navy ceiling with down lights, wooden benches in steps, a red and white sponsor wall,
+// wooden barrier boxes at the front and a small turf lane with a net at one end.
+const dugoutWall=texture(1920,192,c=>{
+ for(let i=0;i<30;i++)for(let j=0;j<3;j++){
+  const red=(i+j)%2===0
+  c.fillStyle=red?'#c4202f':'#f1efe9';c.fillRect(i*64,j*64,64,64)
+  c.fillStyle=red?'#ffffff':'#c4202f';c.font='italic 900 14px Arial';c.textAlign='center';c.fillText('HEROES',i*64+32,j*64+37)
+ }
+})
 for(let s of [-1,1]){
-let a=s*.57;ring('#194686',65,2.8,22,.44,5,a);ring(dark,67,1.3,22,2.6,.32,a);ring('#b77a5b',66,.4,21,.75,.66,a)
-for(let k=0;k<6;k++)ring('#c98d68',66.77,.27+k*.171,21,.15,.09,a)
-for(let k=-5;k<=5;k++)for(let j=0;j<3;j++)
- ring((k+j)%2?'#eeece7':'#b4354c',66.75,1.39+.39*j,1.92,.38,.07,a)
+const a=s*.57
+ring('#16233f',65,2.8,22,.44,5,a);ring('#d8452f',62.55,2.8,22,.46,.08,a);ring('#f1efe9',62.5,2.95,22,.1,.08,a)
+for(let k=-4;k<=4;k++)for(let m of [64.1,66])ring('#fff3cf',m,2.56,.34,.03,.34,a+k*.045)
+ring(dark,67,1.3,22,2.6,.32,a)
+ring('#7d8087',65,.03,22,.06,5,a)
+for(let k=-10;k<=10;k++)for(let m of [63.3,64.9,66.5])if((k+(m>64?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,a+k*.0135)
+ring('#14264a',66.72,.55,21,1.1,.08,a)
+panel(dugoutWall,66.7,1.75,a,21,1.7)
+// stepped wooden benches
+for(let k=0;k<3;k++){
+ const top=.5+k*.42,r=65.4+k*.55
+ ring('#c8764f',r,top/2,20.6,top,.55,a);ring('#d98d62',r,top+.01,20.6,.03,.55,a);ring('#a85e3c',r-.27,top/2,20.6,top,.03,a)
+}
+// bat rack on the wall
+ring('#a8743f',66.55,1.25,2.2,1.6,.3,a+s*.14)
+for(let k=0;k<4;k++)ring('#2b2018',66.38,.8+k*.34,2,.06,.05,a+s*.14)
+// cooler
+ring('#c4202f',64.9,.5,.8,1,.8,a-s*.1)
+// high-back benches at the dugout ends, roof posts and the front navy rail with net
+for(let k=-2;k<=2;k++)ring('#26324d',64,1.45,.1,2.65,.1,a+k*.054)
+for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c8764f',64.45,.9,.5,1.8,.14,q)}
+ring('#14264a',62.4,1.05,20.4,.2,.14,a)
+for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
+for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
 ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.41,2.8,a,15,.48)
+// turf lane with a net at the end of the dugout
+const t=a+s*.215
+ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
+for(let y of [.5,1,1.5,2,2.5])ring('#10151f',63,y,3.4,.05,.05,t)
+for(let m of [63,66.2])ring('#10151f',m,1.4,.08,2.8,.08,t+s*.03)
+}
+// Wine coloured slab beside each stand (kept as before; no pitching track)
+for(let s of [-1,1]){
 ring(wine,68,.49,9,.98,3,s*1.32)
-for(let k=-3;k<=3;k++)ring('#1d2631',62.4,.44,.75,.88,.65,a+k*.026)
-ring('#eae6da',62.4,.93,12,.08,.55,a)
-for(let k=-2;k<=2;k++)ring('#e3eaf1',64,1.45,.1,2.65,.1,a+k*.054)
 panel(ribbon,66.46,.52,s*1.32,8.8,.9)
 ring('#ffbc14',69,7,.22,14,.22,s*1.835)
 }
@@ -293,6 +348,102 @@ for(const c in batches){
  }
  delete batches[c]
 }
+// ---- 응원하기: the player cheers from the cheering blocks or the platform with thunder sticks ----
+const cheer={until:0,beat:0,combo:0,last:0,side:1}
+const sticks=new T.Group;sticks.visible=false;scene.add(sticks)
+const stickColors=['#ff4f7a','#ffd34d'],stickMats=stickColors.map(c=>new T.MeshBasicMaterial({color:c}))
+const stickArms=[-1,1].map(sg=>{
+ const g=new T.Group;g.position.set(sg*.42,-.5,-.95);g.scale.setScalar(.62);sticks.add(g)
+ mesh(new T.CylinderGeometry(.05,.058,.78,12),stickMats[0],0,.39,0,g).userData.stick=true
+ mesh(new T.CylinderGeometry(.03,.03,.2,8),'#1d1f27',0,-.08,0,g)
+ return g
+})
+const chants=[['히어로즈!','파이팅!','키움 파이팅!','영웅들 파이팅!','히어로즈 승리!'],['파이팅!','가자!','힘내라!','화이팅!','이겨라!']]
+// 1: first-base side (home cheering), 2: third-base side (away cheering), 0: not a cheering spot
+function cheerZone(){
+ const a=atan2(x,z),r=hypot(x,z)-offset(a)
+ if(r<STAGE_R[0]||r>86.5||!cheerSector(floor((a+tau)%tau/step)))return 0
+ return sin(a)>0?1:2
+}
+function cheerNow(){
+ const side=cheerZone()
+ if(!side||room||drill||challenge||state!=='play')return
+ const now=performance.now()
+ cheer.combo=now-cheer.last<1300?cheer.combo+1:1
+ cheer.last=cheer.beat=now;cheer.until=now+5000;cheer.side=side;tutorialHit('cheer')
+ stickMats[0].color.set(stickColors[side-1])
+ tell(chants[side-1][cheer.combo%5]+'  ·  '+cheer.combo+'연속 응원',1)
+}
+function cheerFrame(now){
+ const side=cheerZone(),ok=side&&!room&&!drill&&!challenge&&state==='play'
+ $('#cheerBtn').hidden=!ok
+ const on=ok&&now<cheer.until&&!third
+ sticks.visible=on
+ if(!on)return
+ sticks.position.copy(cam.position);sticks.rotation.set(0,yaw,0)
+ const u=(now-cheer.beat)/1000,kick=max(0,1-u*2.4),idle=sin(now/170)*.1
+ stickArms.forEach((g,i)=>{
+  const sg=i?1:-1
+  g.rotation.z=-sg*(.3+.55*kick*sin(u*24)+idle)
+  g.rotation.x=-.3-.35*kick
+ })
+}
+// ---- Tutorial: a short guided run on the field. Each step completes by itself; it can always be skipped. ----
+const tut={on:false,i:0,x0:0,z0:0,yaw0:0,seen:false,ran:false,cheered:false,doneAt:0}
+const TUTORIAL_KEY='gocheokTutorial'
+const tutorialSeen=()=>{try{return localStorage.getItem(TUTORIAL_KEY)==='1'}catch{return true}}
+const tutorialMark=()=>{try{localStorage.setItem(TUTORIAL_KEY,'1')}catch{}}
+const TUT=[
+ {t:'이동',m:()=>mobile?'왼쪽 스틱으로 걸어 보세요. 끝까지 밀면 달려요.':'WASD로 걸어 보세요. Shift를 두 번 누르면 달리기가 고정돼요.',ok:()=>hypot(x-tut.x0,z-tut.z0)>4},
+ {t:'시점',m:()=>mobile?'오른쪽 화면을 드래그해서 둘러보세요.':'마우스를 움직여 둘러보세요. Alt를 누르는 동안은 커서를 쓸 수 있어요.',ok:()=>abs(yaw-tut.yaw0)>.7},
+ {t:'타석으로',m:()=>'미니맵을 보고 홈플레이트 옆의 흰색 타석으로 이동하세요.',ok:()=>inBox()},
+ {t:'타격',m:()=>(mobile?'배팅 버튼':'B 또는 좌클릭')+'으로 투구를 시작하고, 공이 날아오면 한 번 더 눌러 스윙하세요.',ok:()=>{if(flight==='pitch')tut.seen=true;return tut.seen&&flight!=='pitch'}},
+ {t:'진루',m:()=>'타구가 나가면 '+(mobile?'진루 버튼':'R')+'로 베이스를 향해 달리고, '+(mobile?'슬라이딩 버튼':'C')+'으로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
+ {t:'응원',m:()=>'1루나 3루 쪽 회색 응원단상 뒤 응원석으로 가서 '+(mobile?'응원하기 버튼':'C')+'을 눌러 보세요. 계단은 단상 뒤쪽에 있어요.',ok:()=>tut.cheered}
+]
+function tutorialShow(){
+ const card=$('#tutor')
+ if(!tut.on){card.hidden=true;return}
+ const done=tut.i>=TUT.length
+ card.hidden=false
+ $('#tutorStep').textContent=done?'완료':(tut.i+1)+' / '+TUT.length
+ $('#tutorTitle').textContent=done?'튜토리얼 끝!':TUT[tut.i].t
+ $('#tutorText').textContent=done?'자유롭게 즐기세요. 메인 화면의 튜토리얼에서 다시 볼 수 있어요.':TUT[tut.i].m()
+ $('#tutorNext').hidden=done
+ $('#tutorEnd').textContent=done?'닫기':'종료'
+}
+function tutorialStop(finished){
+ tut.on=false;$('#tutor').hidden=true
+ if(finished)tutorialMark()
+}
+function startTutorial(){
+ close()
+ start()
+ Object.assign(tut,{on:true,i:0,x0:x,z0:z,yaw0:yaw,seen:false,ran:false,cheered:false})
+ tutorialShow()
+}
+function enterField(){
+ if(tutorialSeen())return start()
+ popup('처음 오셨나요?','<p>이동, 타격, 주루, 응원을 직접 해 보면서 배우는 1분짜리 튜토리얼이 있어요.</p>')
+ button(article,'튜토리얼 시작',startTutorial,true)
+ button(article,'바로 입장',()=>{tutorialMark();close();start()})
+}
+function tutorialAdvance(){
+ tut.i++;tut.seen=false;tut.ran=false;tut.x0=x;tut.z0=z;tut.yaw0=yaw
+ tutorialShow()
+}
+function tutorialFrame(){
+ if(!tut.on)return
+ if(state==='menu'){tutorialStop(false);return}
+ if(tut.i>=TUT.length||state!=='play'||!modal.hidden)return
+ if(TUT[tut.i].ok())tutorialAdvance()
+}
+function tutorialHit(kind){if(tut.on&&tut.i===(kind==='cheer'?5:4)){kind==='cheer'?tut.cheered=true:tut.ran=true}}
+addEventListener('keydown',e=>{
+ if(!tut.on)return
+ if((e.code==='KeyR'||e.code==='KeyC')&&!cheerZone())tutorialHit('run')
+ if(e.code==='KeyN'&&modal.hidden){if(tut.i<TUT.length)tutorialAdvance();else tutorialStop(true)}
+})
 const player=new T.Group;scene.add(player)
 function part(c,x,y,z,w,h,d){let m=mesh(cube,c,x,y,z,player);m.scale.set(w,h,d);return m}
 part('white',0,1.09,0,.52,.64,.31);part(wine,0,.8,0,.51,.08,.32);part('#d99c76',0,1.58,0,.33,.35,.34);part(wine,0,1.78,0,.38,.16,.4);part(wine,0,1.72,-.21,.35,.035,.26)
@@ -342,10 +493,11 @@ let a=atan2(x,z),r=hypot(x,z)-offset(a),side=abs(a-round(a/step)*step)*r
 if((gap(a)||blind(a))&&r>69.45)return null
 if(r>100.48||abs(r-70)<.54&&side>1.14)return null
 if(r<69.5){
-if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
+if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
+if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return STAGE_Y
 if(r>=85.5&&r<88.5){if(side>1.15&&r>86.13)return null;return tier(13,a)+(side>1.15?0:.5+floor((r-85.5)*2)*.5)}
 
 let f=r-71.5-(r>=88.5?3:0)
@@ -997,7 +1149,7 @@ function netClosed(r,e,opened){
  clearInterval(r.pinger);clearInterval(r.streamer)
  if(e.code===4401){leave(false);return expireLogin()}
  if(e.code===4409){leave(false);popup('이미 참가한 방','같은 계정으로 이 방에 접속 중이에요.');button(article,'로비로',showRooms);return}
- if(e.code===4404||e.code===4410||e.code===4400){leave(false);popup('방에 연결할 수 없어요','<p>방 번호와 빈자리를 확인해 주세요.</p>');button(article,'돌아가기',lobby);return}
+ if(e.code===4404||e.code===4410||e.code===4400){leave(false);popup('방에 연결할 수 없어요','<p>방 번호를 확인해 주세요. 투수와 타자 두 자리만 들어갈 수 있고, 그 외에는 방 목록에서 관전으로 입장해요.</p>');button(article,'돌아가기',lobby);return}
  r.error=true;r.failures=(r.failures||0)+1
  if(!opened){
   // Browsers hide the HTTP status of a failed upgrade, so ask the lobby API whether the login is still valid.
@@ -1566,15 +1718,16 @@ icons.splice(1,0,'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 8a3 3 0 1 1-6 0 3 3 0 0 1
 icons.splice(2,0,'M12 2 22 12 12 22 2 12Z M8 12l4 4 4-4 M12 7v9')
 icons.splice(1,0,'M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M7 21H17')
 icons.splice(4,0,'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 11L11 14L16 9')
-;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[start,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
+;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[enterField,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
 const soloBtn=$('nav').children[1]
 soloBtn.hidden=true
 function applyAdmin(me){soloBtn.hidden=!me?.admin;badges(mainNav)}
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H15L12 11L15 14H9"/></svg>3이닝 경기',miniMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
+button($('nav'),'<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5ZM6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/></svg>튜토리얼',startTutorial)
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
-$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
+$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#tutorNext').onclick=tutorialAdvance;$('#tutorEnd').onclick=()=>tutorialStop(true);$('#advance').addEventListener('click',()=>tutorialHit('run'));$('#slide').addEventListener('click',()=>tutorialHit('run'));$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
 $('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
 $('#photo').onclick=()=>{if(room)return lobby();mode('photo')};$('#back').onclick=()=>mode('play')
 $('#snap').onclick=()=>{renderer.render(scene,cam);let a=document.createElement('a');a.download='Gocheok.png';a.href=renderer.domElement.toDataURL();a.click()}
@@ -1735,7 +1888,7 @@ onkeydown=e=>{
  if(shortcuts[k]){fire($('#'+shortcuts[k]));return}
  if(k==='KeyO'){ruleGuide();return}
  keys[k]=true
- ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>fieldAction('KeyC'),KeyF:smartF,KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:strike,KeyG:glove,Space:()=>fieldAction('Space'),KeyE:action})[k]?.()
+ ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>cheerZone()?cheerNow():fieldAction('KeyC'),KeyF:smartF,KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:strike,KeyG:glove,Space:()=>fieldAction('Space'),KeyE:action})[k]?.()
 }
 onkeyup=e=>{
  if(e.code==='Escape')unlockEscUntil=0
@@ -2478,7 +2631,7 @@ function loop(t){requestAnimationFrame(loop);
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
-radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
+cheerFrame(performance.now());tutorialFrame();radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
 if(t-mark>700){
  if(cfg.adaptive&&!cfg.eco&&state==='play'&&!document.hidden){
   const fps=frames*1000/(t-mark)
@@ -2552,7 +2705,6 @@ for(let r of [.45,1.67])line('white',1,[s*r,0,50],[s*r,0,51.84])
 for(let v of [50,51.84])line('white',1,[s*.45,0,v],[s*1.67,0,v])
 line('#ffcf16',3,point(s*1.835,72,0),point(s*1.835,72,14))
 let a=s*.57;strip(a-.16,a+.16,66,0,66,2.8,'#20283d');strip(a-.16,a+.16,62,2.65,67,2.88,'#1b4482');
-
 strip(s*1.32-.06,s*1.32+.06,67,0,67,1,wine)
 }
 strip(PI-.165,PI+.165,73,3.6,73,11.6,"#131923");for(let a of [PI])if(hypot(pos.x,pos.z)<90||cos(a)*pos.z<0){image(brand,a,97,30.2,25,2)}
