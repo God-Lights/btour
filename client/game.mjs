@@ -869,7 +869,7 @@ function applyRoom(r,d){
  baseNo=d.players[d.slot].b
  for(let [seq,i,b] of d.calls){
   if(seq>(r.last||0)&&!initial)verdict(i,b)
-  r.last=seq
+  r.last=max(r.last||0,seq)
  }
  rivals.forEach((m,i)=>{
   let pl=d.players[i]
