@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,totalParts,hitPoints,traceHit,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -1318,6 +1318,10 @@ function physics(dt){
  if(r>69.5){
  if(bp.y>3.6){
  let homer=flight==='hit'&&!bounced&&abs(bp.x)<51-bp.z
+ // The ruling trace and this fence are slightly different shapes. A ball that leaves the field is judged by the
+ // trace, so a foul ball over the fence is called foul instead of silently collected.
+ const call=flight==='hit'&&!homer&&ruling&&ruling.type!=='live'&&['foul','double'].includes(ruling.type)?ruling.type:null
+ if(call&&!room){deadBall(call);if(!drill)collect();break}
  if(!room){clearDefense();if(homer)homeRun()}
  collect();tell(homer?'홈런!':'펜스 밖  ·  공 회수',2);break
  }
@@ -1331,7 +1335,10 @@ function physics(dt){
  bounced=true;bp.y=floorY;vel.y=abs(vel.y)*.46
  if(vel.y<.55){vel.y=0;vel.multiplyScalar(Math.exp(-2*h))}
  else {vel.x*=.72;vel.z*=.72}
- if(vel.length()<.25){flight='rest';break}
+ if(vel.length()<.25){
+ // A ball that comes to rest in foul ground is foul even if the trace and the fence bounce disagreed.
+ if(!room&&flight==='hit'&&ruling&&!fair(bp.x,bp.z)){deadBall('foul');if(!drill)collect();break}
+ flight='rest';break}
  }
  }
  }else if(flight==='rest'&&reach&&bp.distanceTo(new T.Vector3(x,y,z))<1.8){collect();tell('공을 주웠어요')}
