@@ -279,6 +279,48 @@ panel(brand,96,30.2,a,25,2)
 }
 mountBoard(counts,0,85.94,15.6,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
+// Left outfield screen (seen from home), modelled on the real main video board: line-up, batter card, count, hit data, diamond and line score.
+const LINEUP=[['LF','강태양',.298],['CF','한바다',.308],['3B','오세찬',.355],['DH','유나래',.292],['RF','서지후',.275],['2B','문건우',.298],['1B','백도현',.284],['C','노승우',.307],['SS','홍가람',.308]]
+const bigScreen=live(1360,840,(c,b)=>{
+ const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},text=(t,x,y,size,col='white',align='left',weight='bold',w)=>{c.fillStyle=col;c.textAlign=align;c.font=weight+' '+size+'px Arial, sans-serif';c.fillText(t,x,y,w)}
+ box(0,0,1360,840,'#15151d');box(0,0,1360,70,'#0d0d12')
+ text('GOCHEOK',24,30,24,'#fff','left','900');text('SKY DOME',24,58,24,'#fff','left','900')
+ text('GodLights',700,52,44,'#ff6f95','center','italic 900')
+ text(b.clock||'--:--',1336,50,40,'#fff','right')
+ // line-up
+ box(20,90,360,40,'#c4224f');text('GodLights 타순',200,120,26,'#fff','center')
+ LINEUP.forEach(([pos,name,avg],i)=>{const y=134+i*46;box(20,y,360,42,i?'#262631':'#c4224f');text(i+1,36,y+31,26,'#fff','center');text(pos,84,y+31,24,'#ffb7ca','center');text(name,130,y+31,26,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),366,y+31,26,'#fff','right')})
+ box(20,552,360,36,'#8b1a3b');text('오늘의 기록',200,580,24,'#fff','center')
+ // batter card
+ const g=c.createLinearGradient(400,90,760,520);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');box(400,90,360,430,'#000');c.fillStyle=g;c.fillRect(400,90,360,430)
+ c.fillStyle='#ffffff30';c.beginPath();c.arc(580,290,70,0,tau);c.fill();c.beginPath();c.ellipse(580,470,130,110,0,PI,tau);c.fill()
+ text('No. '+(b.who?.num??'-'),416,128,32,'#fff');text(b.who?.name||'플레이어',416,172,48,'#fff','left','900',330)
+ box(400,520,360,34,'#0d0d12');text('타자',580,545,22,'#ffb7ca','center')
+ // count
+ const cnt=b.count||[0,0],outs=b.m?b.m.outs:0
+ const row=[['B',cnt[0],'#9be15d'],['S',cnt[1],'#ffd34d'],['O',outs,'#ff5a5a']]
+ row.forEach(([l,n,col],i)=>{const y=90+i*108;box(780,y,200,98,'#262631');text(l,810,y+66,48,'#fff','center');text(n,900,y+74,76,col,'center','900')})
+ // hit data
+ box(780,420,200,134,'#262631');text('타구속도',880,452,22,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',880,492,38,'#fff','center');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',880,534,24,'#fff','center')
+ // diamond
+ box(1000,90,340,464,'#1d1d27')
+ const cx=1170,cy=360,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
+ c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.stroke()
+ for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],14,0,tau);c.fill()}
+ c.fillStyle='#fff';c.fillRect(cx-12,cy+d-12,24,24)
+ for(const [l,x,y] of [['CF',cx,130],['LF',1050,190],['RF',1290,190],['SS',1105,250],['2B',1235,250],['3B',1050,380],['1B',1295,380],['P',cx,372],['C',cx,cy+d+50]])text(l,x,y,24,'#bbbec9','center')
+ text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),1170,530,26,'#fff','center')
+ // line score
+ box(20,610,1320,40,'#262631')
+ const L=b.m?.line||[]
+ const cols=[...Array(9).keys()],x0=360,cw=82
+ text('TEAM',36,640,24,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,640,24,'#ffb7ca','center'));text('R',x0+9*cw+50,640,24,'#ffb7ca','center')
+ ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=654+i*50;box(20,y,1320,46,i?'#c4224f':'#262631');text(nm,36,y+34,28,'#fff')
+  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+34,28,'#fff','center')})
+  text(b.m?b.m.runs[t]:'0',x0+9*cw+50,y+34,32,'#ffd34d','center')})
+ // ad band
+ box(0,770,1360,70,'#5fc3dc');text('GodLights  ·  GOCHEOK SKY DOME',680,822,40,'#10294d','center','900')
+})
 let wing=texture(960,580,c=>{
 let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
 c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
@@ -286,7 +328,7 @@ c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,39
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.09*s
-mountBoard(wing,a,84,18,34,21,1)
+mountBoard(s<0?bigScreen:wing,a,84,18,34,21,1)
 for(let j=0;j<3;j++){
 let t=s*(1.66+j*.06)
 ring(j%2?wine:'#e6e6df',87,21,4.8,17,.35,t)
@@ -2299,14 +2341,15 @@ function missionStep(c,dt,done){
 let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey=''
 boardNow=()=>{
  const s=room||watching,m=challenge?.match
- if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo}}
- return{mode:m?'match':'idle',m,hit:hitInfo}
+ const clock=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'})
+ if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo,clock,who:{name:nm(1),num:s.players[1]?.number}}}
+ return{mode:m?'match':'idle',m,hit:hitInfo,clock,who:{name:cfg.name||'플레이어',num:cfg.num}}
 }
 function refreshBoards(t){
  if(t-boardAt<400)return
  boardAt=t
  const b=boardNow(),m=b.m
- const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')
+ const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')+(b.clock||'')+(b.who?.name||'')+(b.who?.num??'')
  if(key===boardKey)return
  boardKey=key;liveBoards.forEach(f=>f())
 }
