@@ -292,24 +292,29 @@ const dugoutWall=texture(1920,192,c=>{
 })
 for(let s of [-1,1]){
 const a=s*.57
-ring('#16233f',65,2.8,22,.44,5,a);ring('#e2672b',62.55,2.8,22,.46,.08,a)
+ring('#16233f',65,2.8,22,.44,5,a);ring('#d8452f',62.55,2.8,22,.46,.08,a);ring('#f1efe9',62.5,2.95,22,.1,.08,a)
 for(let k=-4;k<=4;k++)for(let m of [64.1,66])ring('#fff3cf',m,2.56,.34,.03,.34,a+k*.045)
 ring(dark,67,1.3,22,2.6,.32,a)
-ring('#8f9298',65,.03,22,.06,5,a)
-panel(dugoutWall,66.7,1.6,a,21,2.1)
+ring('#7d8087',65,.03,22,.06,5,a)
+for(let k=-10;k<=10;k++)for(let m of [63.3,64.9,66.5])if((k+(m>64?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,a+k*.0135)
+ring('#14264a',66.72,.55,21,1.1,.08,a)
+panel(dugoutWall,66.7,1.75,a,21,1.7)
 // stepped wooden benches
 for(let k=0;k<3;k++){
  const top=.5+k*.42,r=65.4+k*.55
- ring('#c28b53',r,top/2,20.6,top,.55,a);ring('#d9a76d',r,top+.01,20.6,.03,.55,a);ring('#a8743f',r-.27,top/2,20.6,top,.03,a)
+ ring('#c8764f',r,top/2,20.6,top,.55,a);ring('#d98d62',r,top+.01,20.6,.03,.55,a);ring('#a85e3c',r-.27,top/2,20.6,top,.03,a)
 }
 // bat rack on the wall
 ring('#a8743f',66.55,1.25,2.2,1.6,.3,a+s*.14)
 for(let k=0;k<4;k++)ring('#2b2018',66.38,.8+k*.34,2,.06,.05,a+s*.14)
 // cooler
 ring('#c4202f',64.9,.5,.8,1,.8,a-s*.1)
-// roof posts and the front barrier boxes
+// high-back benches at the dugout ends, roof posts and the front navy rail with net
 for(let k=-2;k<=2;k++)ring('#26324d',64,1.45,.1,2.65,.1,a+k*.054)
-for(let k=-3;k<=3;k++){ring('#c58b52',62.4,.55,.75,1.1,.65,a+k*.026);ring('#dcab74',62.4,1.12,.85,.06,.75,a+k*.026)}
+for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c8764f',64.45,.9,.5,1.8,.14,q)}
+ring('#14264a',62.4,1.05,20.4,.2,.14,a)
+for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
+for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
 ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.41,2.8,a,15,.48)
 // turf lane with a net at the end of the dugout
 const t=a+s*.215
