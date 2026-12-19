@@ -718,10 +718,10 @@ function retire(reason){
  finishRun()
  retired=true;calls.push(reason);tell(reason,2)
 }
-function chase(f,X,Z,dt){
+function chase(f,X,Z,dt,speed=7.7){
  const m=f.m,p=m.position,d=hypot(X-p.x,Z-p.z)
  if(d>.04){
-  let a=min(1,dt*7.7/d)
+  let a=min(1,dt*speed/d)
   p.x+=(X-p.x)*a;p.z+=(Z-p.z)*a
   p.y=max(0,min(.27,(2.8-hypot(p.x,p.z-32.6))*.15))
   m.rotation.y=atan2(p.x-X,p.z-Z)
@@ -782,6 +782,36 @@ function soloDefense(dt){
    receiver.m.position.set(target[0],0,target[1])
    a.holder=receiver;a.stage='cover';a.clock=0
   }
+ }else if(a.stage==='rundown')rundown(a,dt)
+}
+// A runner caught between two bases who turns back is chased by the fielder with the ball while a teammate holds the other bag.
+// The fielder throws ahead once the runner nears the teammate, so the ball keeps swapping ends until a tag or a safe slide.
+function rundown(a,dt){
+ const posts=a.posts,mate=a.mate,hold=a.holder
+ chase(mate,...posts[a.mpost],dt)
+ if(a.air>0){
+  a.air=max(0,a.air-dt)
+  const u=1-a.air/a.airT,to=mate.m.position
+  bp.set(a.start.x+(to.x-a.start.x)*u,a.start.y+(1.3-a.start.y)*u+4.905*a.airT**2*u*(1-u),a.start.z+(to.z-a.start.z)*u)
+  chase(hold,x,z,dt,2)
+  if(!a.air){a.holder=mate;a.mate=hold;a.mpost=1-a.mpost;a.holder.m.children[6].rotation.x=1.55}
+  return
+ }
+ const hp=hold.m.position,mp=mate.m.position
+ chase(hold,x,z,dt,8.6)
+ bp.set(hp.x,hp.y+1.35,hp.z)
+ const dh=hypot(hp.x-x,hp.z-z),dm=hypot(mp.x-x,mp.z-z)
+ const onBag=posts.some(([X,Z])=>hypot(x-X,z-Z)<=bag()+.15)
+ if(baseNo>a.to){a.to=baseNo;a.stage='field';a.clock=0;return}
+ if(hypot(x-posts[1][0],z-posts[1][1])<=bag()&&y<.28){
+  calls.push(names[a.to-1]+' 귀루 세이프!')
+  a.start=bp.clone();a.duration=max(.2,hypot(hp.x-bases[a.to][0],hp.z-bases[a.to][1])/32)
+  a.stage='throw';a.clock=0;a.rx=undefined
+  return
+ }
+ if(!onBag&&y<.28&&dh<1.15){retire('런다운 · 태그 아웃!');return}
+ if(dm<7.5&&dh>2.6){
+  a.start=bp.clone();a.airT=a.air=max(.2,hypot(hp.x-mp.x,hp.z-mp.z)/30)
  }
 }
 function resolveDefense(){
@@ -794,9 +824,20 @@ function resolveDefense(){
  }
  const [X,Z]=bases[a.to]
  const distance=hypot(x-X,z-Z)
+ if(!drill&&a.to>0&&baseNo===a.to){
+  const [PX,PZ]=bases[a.to-1],back=hypot(x-PX,z-PZ)
+  const toward=a.rx===undefined?0:((x-a.rx)*(PX-x)+(z-a.rz)*(PZ-z))/max(.1,back)
+  a.rx=x;a.rz=z
+  if(back>bag()+.4&&distance>1.8&&toward>.012&&y<.28){
+   a.stage='rundown';a.clock=0;a.air=0;a.mate=defense[a.to];a.mpost=1
+   a.posts=[bases[a.to],bases[a.to-1]]
+   return
+  }
+ }
  if(a.to>0&&distance<4.5&&!tagStart)tagStart=[x,z]
  if(tagStart&&tagDeviation(tagStart,[X,Z],x,z)>=.9144){retire('쓰리피트 · 주로 이탈 아웃!');return}
- if(a.to===0||distance<1.45)retire(names[a.to]+' 아웃!')
+ const hp=a.holder.m.position
+ if(a.to===0||distance<1.45&&hypot(hp.x-X,hp.z-Z)<3)retire(names[a.to]+' 아웃!')
 }
 
 let baseIdle=0,homerLap=false
