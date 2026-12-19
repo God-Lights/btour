@@ -605,6 +605,7 @@ for(let i=-2;i<=2;i++){
 }
 mesh(new T.SphereGeometry(.145,12,8),'#753b21',0,-.05,.05,mitt).scale.z=.6
 const bp=ball.position,vel=new T.Vector3,origin=new T.Vector3
+let solo=null,flip=null
 let flight='held',age=0,wait=0,slide=0,swing=0,reach=0,arm=0,skidX=0,skidZ=0,notice='',ttl=0,bounced=false
 const radiusAt=(X,Z)=>hypot(X,Z)-offset(atan2(X,Z))
 function fieldOK(){return !sit&&tour<0&&radiusAt(x,z)<69.4}
@@ -614,7 +615,7 @@ function collect(){
  flight='held';wait=reach=swing=age=arm=ttl=0;ball.visible=spot.visible=bat.visible=mitt.visible=false
 }
 function clearSports(){
- stopRunner()
+ stopRunner();flip=null
  $('#slide').hidden=false;hudText($('#slide').firstChild,'슬라이딩')
  $('#actions').style.display='';$('#pad').style.display=''
  ignoreBag=false;clearDefense();practicing=false;resetRun();collect();slide=0;player.rotation.x=player.rotation.z=0}
@@ -1019,7 +1020,7 @@ function resetRun(){
  baseIdle=0;homerLap=false
  baseNo=safeTime=0;runMode=autoRun=beacon.visible=false;calls=[];$('#safe').hidden=true
 }
-function canRun(){return !retired&&baseNo<4&&(room?room.phase==='race'||room.phase==='hit'&&room.batter:fieldOK()&&!['pitch','fly'].includes(flight))}
+function canRun(){return !solo&&!retired&&baseNo<4&&(room?room.phase==='race'||room.phase==='hit'&&room.batter:fieldOK()&&!['pitch','fly'].includes(flight))}
 function advance(){
  if(drill)return runnerInput("KeyR")
  if(!canRun())return
@@ -1154,7 +1155,7 @@ function smoothPeers(dt){
   m.rotation.x+=(a.lean+(b.lean-a.lean)*u-m.rotation.x)*f
  }
 }
-function poseNow(){return [x,y,z,yaw%tau,+!!slide,+!!swing,+!!reach]}
+function poseNow(){return [x,y,z,yaw%tau,+!!slide,+!!swing,+!!reach,+!!flip]}
 // Gameplay events go straight down the open socket. `pending` holds the id until the server acknowledges.
 function send(op,event=[]){
  const r=room
@@ -1520,6 +1521,7 @@ function feed(kind,course=[0,1.08,0,1,1],durationBeforeRelease=1){
  bounced=false
 }
 function strike(){
+ if(solo)return soloAct()
  if(playAI||!fieldOK())return
  if(room&&(!room.batter||room.phase==='race'))return
  if(!inBox())return tell('홈 옆 흰색 타석 안으로 이동하세요')
@@ -1528,6 +1530,7 @@ function strike(){
  if(!swing&&!wait){offered=true;swing=.38;reach=0}
 }
 function glove(){
+ if(solo)return soloAct()
  if(playAI||!fieldOK())return
  if(flight==='pitch'||room&&(room.batter||flight!=='hit'))return
  if(flight==='held'){feed('fly');return}
@@ -1619,7 +1622,8 @@ function physics(dt){
  ball.visible=flight!=='held'||third&&(!room||room.pitcher&&room.phase!=='pitch')
  if(flight==='held')bp.set(x+.38*cos(yaw)-.26*sin(yaw),y+low-.19,z-.38*sin(yaw)-.26*cos(yaw))
  ball.rotation.x+=dt*vel.length();spot.visible=flight!=='held';spot.position.set(bp.x,.022+max(0,min(.27,(2.8-hypot(bp.x,bp.z-32.6))*.15)),bp.z)
- bat.visible=!room?.pitcher&&(!!swing||inBox())
+ if(solo?.kind==='ghost')ball.visible=false
+ bat.visible=!room?.pitcher&&(!!swing||inBox()||solo?.kind==='ghost')
  bat.position.set(x+(x<0?.24:-.24)*cos(yaw)-.45*sin(yaw),y+low,z-.24*sin(yaw)-.45*cos(yaw))
  bat.rotation.set(swing?-.12:.94,(inBox()?0:yaw)+(x<0?-1:1)*(swing?1.5+2*(swing/.38-.6):1.22),0,'YXZ')
  mitt.visible=!!reach||flight==='fly'
@@ -1669,6 +1673,7 @@ $('#baseSelect').onclick=()=>{
  button(article,'취소',close)
 }
 $('#relay').onclick=()=>trainingKey('Digit2')
+$('#flipBat').onclick=batFlip
 $('#recall').onclick=()=>collect()
 $('#slide').onclick=()=>fieldAction('KeyC');$('#throwBall').onclick=smartF;$('#hitBall').onclick=()=>challenge?trainingKey('KeyB'):strike();$('#catchBall').onclick=()=>challenge?trainingKey('KeyF'):glove()
 
@@ -1679,7 +1684,7 @@ let boom=1,shoulder=0,wasThird=false,dragMask=0,manualLook=false
 const seatedShins=[-1,1].map(side=>part("white",side*.13,.59,-.35,.21,.34,.21))
 function canSpectate(){
  return !room&&!challenge&&!drill&&!runMode&&!autoRun&&!slide&&
-  (sit||tour>=0||radiusAt(x,z)>=69.5)
+  (sit||tour>=0||radiusAt(x,z)>=69.5||!!solo)
 }
 function syncView(){
  const allowed=canSpectate()
@@ -1721,10 +1726,157 @@ function lookBy(horizontal,vertical){
  pitch=max(-1.45,min(1.45,pitch-vertical*scale))
 }
 
+// ---- Solo practice: bat flip, ghost swings in an empty outfield, and catch ball with a throwing partner ----
+const partner=player.clone(),partnerArm=player.children.indexOf(limbs[3])
+partner.children[0].material=partner.children[4].material=mat('#2a6f4f')
+partner.children[11].material=sign('PT','#2a6f4f','white',128,128)
+partner.visible=false;scene.add(partner)
+function flipStart(o,X,Y,Z,h){
+ const s=Math.random()<.5?-1:1
+ return {o,h,p:new T.Vector3(X,Y,Z),v:new T.Vector3(-sin(h)*2.6+cos(h)*s*.9,5.4,-cos(h)*2.6-sin(h)*s*.9),a:0,w:13+Math.random()*3,rest:0,n:0}
+}
+// Spins end over end, bounces twice and settles on the ground; returns false once it has been lying there a while.
+function flipStep(f,dt){
+ if(f.w){
+  f.v.y-=9.81*dt;f.p.addScaledVector(f.v,dt);f.a+=f.w*dt
+  if(f.p.y<=.07){
+   f.p.y=.07
+   if(f.v.y<-1.5&&f.n<2){f.v.y*=-.34;f.v.x*=.55;f.v.z*=.55;f.w*=.5;f.n++}
+   else{f.v.set(0,0,0);f.w=0;f.a=Math.round(f.a/PI)*PI}
+  }
+ }else f.rest+=dt
+ f.o.visible=true;f.o.position.copy(f.p);f.o.rotation.set(f.a,f.h,0,'YXZ')
+ return f.rest<2.4
+}
+function flipLocal(dt){if(flip&&!flipStep(flip,dt)){flip=null;bat.visible=false}}
+function rivalFlips(dt){
+ if(!room?.players)return
+ rivals.forEach((m,i)=>{
+  const on=!!room.players[i]?.p?.[7]&&m.visible
+  let f=m.userData.flip
+  if(on&&!f&&!m.userData.flipped){
+   const b=m.userData.flipBat||=(()=>{const o=bat.clone();scene.add(o);return o})()
+   f=m.userData.flip=flipStart(b,m.position.x,m.position.y+1.15,m.position.z,m.rotation.y);m.userData.flipped=true
+  }
+  if(!on)m.userData.flipped=false
+  if(f&&!flipStep(f,dt)){f.o.visible=false;m.userData.flip=null}
+ })
+}
+function canFlip(){
+ if(flip||state!=='play'||watching||drill||runMode||sit)return false
+ if(solo?.kind==='ghost')return true
+ if(solo)return false
+ if(challenge)return !!challenge.bat&&!challenge.runner&&flight==='hit'
+ return flight==='hit'&&offered&&(!room||room.batter)
+}
+function batFlip(){
+ if(!canFlip())return
+ flip=flipStart(bat,x,y+1.15,z,yaw);tell('배트 플립!',1.4)
+}
+function soloOff(){
+ solo=null;partner.visible=false;flip=null
+ for(const id of ['slide','returnBox','throwBall','hitBall','catchBall'])$('#'+id).hidden=false
+ hudText($('#slide').firstChild,'슬라이딩');hudText($('#throwBall').firstChild,'슈팅');hudText($('#hitBall').firstChild,'배팅');hudText($('#catchBall').firstChild,'캐칭')
+ mitt.visible=false
+}
+function soloHUD(){
+ const g=solo.kind==='ghost'
+ $('#sports').hidden=$('#status').hidden=false
+ for(const id of ['slide','returnBox','throwBall','hitBall','catchBall','loft','recall','absPitch','advance','finish','lead','backBase','exitRun','baseSelect','relay'])$('#'+id).hidden=true
+ if(g){$('#hitBall').hidden=false;hudText($('#hitBall').firstChild,'스윙')}
+ else{$('#catchBall').hidden=false;$('#throwBall').hidden=false;hudText($('#catchBall').firstChild,'캐치');hudText($('#throwBall').firstChild,'송구')}
+ $('#hint').hidden=true;$('#compare').hidden=true
+ statusLine=soloLine()
+ hudText($('#zone'),g?'고스트 스윙　'+solo.n+'회':'캐치볼　'+solo.dist+' m　성공 '+solo.rounds+'　최고 '+solo.best)
+}
+function soloLine(){
+ const s=solo
+ if(s.kind==='ghost')return flip?'배트 플립!':'B · 스윙　N · 배트 플립'
+ return s.msg||({ready:'파트너가 던집니다',in:'공을 보고 캐치!',held:'송구! · 상대를 바라보고 F',out:'송구 중',miss:'놓쳤어요'})[s.st]||''
+}
+function soloAct(){
+ if(!solo)return
+ if(solo.kind==='ghost'){
+  if(swing||flip)return
+  swing=.38;solo.n++;tell(['휘익!','깔끔한 스윙','풀스윙!','부드러워요'][solo.n%4],.8)
+ }else catchAct()
+}
+function soloPause(){
+ popup(solo.kind==='ghost'?'고스트 스윙':'캐치볼',solo.kind==='ghost'?'<p>공 없이 마음껏 휘둘러 보세요. 스윙은 B 또는 화면의 스윙 버튼, 배트 플립은 N입니다.</p>':'<p>파트너가 던진 공을 캐치(G)하고, 파트너를 바라본 채 송구(F)하세요. 3번 성공할 때마다 거리가 4 m씩 멀어집니다.</p>')
+ button(article,'계속하기',close,true);button(article,'연습 종료',()=>mode('menu'))
+}
+function ghostStart(){
+ close();clearSports();tour=-1;x=0;z=0;y=v=yaw=0;pitch=-.1;third=false;mode('play')
+ solo={kind:'ghost',n:0};tell('고스트 스윙',1.5)
+}
+const CATCH_Z=8
+function catchStart(){
+ close();clearSports();tour=-1;x=0;z=CATCH_Z;y=v=0;yaw=PI;pitch=-.1;third=false;mode('play')
+ solo={kind:'catch',st:'ready',t:0,dist:12,rounds:0,streak:0,best:0,msg:'',msgT:0}
+ partner.visible=true;partner.position.set(0,0,CATCH_Z+solo.dist);partner.rotation.set(0,0,0)
+ bp.set(0,1.3,CATCH_Z+solo.dist-.3)
+}
+function catchMsg(m){solo.msg=m;solo.msgT=1.6}
+function catchGo(st){solo.st=st;solo.t=0}
+function catchAct(){
+ const s=solo
+ if(s.st==='held'){
+  const pz=CATCH_Z+s.dist,want=atan2(x,z-pz),diff=Math.atan2(sin(yaw-want),cos(yaw-want))
+  s.err=sin(diff)*s.dist;s.from=bp.clone();s.dur=max(.45,s.dist/(19+s.dist*.2));s.good=abs(s.err)<=3.2
+  arm=.36;catchGo('out');return
+ }
+ if(s.st==='in')reach=.46
+}
+function catchStep(dt){
+ const s=solo
+ // stay near the spot
+ const dx=x,dz=z-CATCH_Z,d=hypot(dx,dz)
+ if(d>6){x=dx/d*6;z=CATCH_Z+dz/d*6}
+ swing=0;reach=max(0,reach-dt);arm=max(0,arm-dt)
+ s.t+=dt;s.msgT=max(0,s.msgT-dt);if(!s.msgT)s.msg=''
+ const pz=CATCH_Z+s.dist
+ partner.position.z+=(pz-partner.position.z)*min(1,dt*4)
+ partner.rotation.y=0
+ const pa=partner.children[partnerArm]
+ const lerpBall=(a,b,u,arc)=>bp.set(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u+arc*4*u*(1-u),a.z+(b.z-a.z)*u)
+ pa.rotation.x=0
+ if(s.st==='ready'){
+  bp.set(0,1.3,partner.position.z-.3)
+  pa.rotation.x=-2.4*min(1,max(0,(s.t-.6)/.5))
+  if(s.t>1.15){
+   const spread=min(2.2,.5+s.rounds*.12)
+   s.from=bp.clone();s.to=new T.Vector3(x+(Math.random()-.5)*2*spread,.9+Math.random()*.9,z)
+   s.dur=max(.75,s.dist/(11+s.dist*.2));catchGo('in')
+  }
+ }else if(s.st==='in'){
+  const u=min(1,s.t/s.dur);lerpBall(s.from,s.to,u,.6+s.dist*.04);pa.rotation.x=1.2*(1-min(1,s.t*3))
+  if(reach&&u>.55&&hypot(bp.x-x,bp.z-z)<2.1&&abs(bp.y-(y+1.3))<1.4){catchGo('held');catchMsg('캐치!');return}
+  if(u>=1){s.streak=0;catchMsg('놓쳤어요');s.lastV=s.to.clone().sub(s.from).setY(0).normalize().multiplyScalar(5);catchGo('miss')}
+ }else if(s.st==='held'){
+  bp.set(x+.38*cos(yaw)-.26*sin(yaw),y+1.0,z-.38*sin(yaw)-.26*cos(yaw))
+  if(s.t>5){s.err=9;s.good=false;s.from=bp.clone();s.dur=.8;arm=.36;catchGo('out')}
+ }else if(s.st==='out'){
+  const u=min(1,s.t/s.dur),to=new T.Vector3(partner.position.x+s.err,1.2,partner.position.z)
+  lerpBall(s.from,to,u,.5+s.dist*.03)
+  if(u>=1){
+   if(s.good){s.rounds++;s.streak++;s.best=max(s.best,s.streak);catchMsg('굿 송구! '+s.streak+'연속');if(s.rounds%3===0&&s.dist<40)s.dist+=4;catchGo('ready')}
+   else{s.streak=0;catchMsg('송구가 빗나갔어요');s.lastV=new T.Vector3(s.err*.4,0,3);catchGo('miss')}
+  }
+ }else if(s.st==='miss'){
+  bp.addScaledVector(s.lastV,dt);bp.y=max(.11,bp.y)
+  if(s.t>1.4)catchGo('ready')
+ }
+ ball.visible=spot.visible=true;ball.rotation.x+=dt*10;spot.position.set(bp.x,.022,bp.z)
+ zone.visible=bat.visible=false;mitt.visible=true
+ mitt.position.set(x-.29*cos(yaw)-.63*sin(yaw),y+(reach?1.52:1.06),z+.29*sin(yaw)-.63*cos(yaw));mitt.rotation.y=yaw
+ if(arm)limbs[3].rotation.x=arm*6
+ limbs[1].rotation.x=reach?1.95:1.23
+ hudText($('#status'),soloLine())
+}
 function update(dt){
 if(watching)return watchStep(dt)
 if(drill)runnerMotion(dt)
-if(room)smoothPeers(dt)
+if(room){smoothPeers(dt);rivalFlips(dt)}
 let u=(+!!keys.KeyD-!!keys.KeyA)+dx,w=(+!!keys.KeyW-!!keys.KeyS)-dz,n=hypot(u,w),speed=(sprint||keys.ShiftLeft||keys.ShiftRight||hypot(dx,dz)>.86?10:4.7)*dt/max(1,n)
 lookBy((+!!keys.ArrowRight-!!keys.ArrowLeft)*dt*2,(+!!keys.ArrowDown-!!keys.ArrowUp)*dt*1.5)
 if(drill||challenge?.runner||challenge?.bat||challenge&&challenge.stage!=='live'){u=w=n=0}
@@ -1757,8 +1909,11 @@ for(const i of [0,2]){
  if(sit)leg.rotation.x=PI/2
  shoe.position.y=sit?.43:.088;shoe.position.z=sit?-.39:-.04
 }
-if(challenge){trainingStep(dt);hudText($('#status'),statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
+$('#flipBat').hidden=!canFlip()
+if(solo?.kind==='catch'){catchStep(dt);soloHUD();followCamera(dt,lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
+if(challenge){trainingStep(dt);flipLocal(dt);hudText($('#status'),statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
 if(!drill||drill.state!=='done')physics(dt)
+flipLocal(dt);if(solo)soloHUD()
 if(drill){bat.visible=mitt.visible=zone.visible=false;$('#sports').hidden=$('#status').hidden=false}
 running(dt)
 hudText($('#status'),statusLine)
@@ -1773,7 +1928,7 @@ hudText($('#hint'),sit?'E · 일어나기':r>71.5?'계단을 따라 이동   · 
 }
 const hud=$('#hud'),menu=$('#menu'),modal=$('#modal'),article=$('article')
 function reset(){sprint=false;trackBall=false;pressed.clear();keys={};drag=padId=null;dx=dz=0;$('#stick').style.transform=''}
-function mode(m){if(m==='play'&&state!=='photo')wasThird=false;if(m==="menu")clearSports();state=m;reset();menu.hidden=m!='menu';hud.hidden=m!='play';$('#shot').hidden=m!='photo';modal.hidden=true;player.visible=shadow.visible=false;if(m==='play')lockMouse();else unlock()}
+function mode(m){if(m==='play'&&state!=='photo')wasThird=false;if(m==="menu"){clearSports();soloOff()}state=m;reset();menu.hidden=m!='menu';hud.hidden=m!='play';$('#shot').hidden=m!='photo';modal.hidden=true;player.visible=shadow.visible=false;if(m==='play')lockMouse();else unlock()}
 function start(){clearSports();tour=-1;x=0;z=55;y=v=yaw=0;pitch=-.08;sit=third=false;mode('play')}
 // Approximate viewpoints in the virtual bowl. Row labels identify video references.
 const spots=[
@@ -1830,7 +1985,7 @@ function settings(){
  },true)
  button(article,'취소',close)
 }
-function pause(){if(watching)return watchMenu();if(challenge)return challengePause();if(room)return lobby();popup('일시정지');for(let [t,f] of [['계속하기',close],['주루 연습',runnerMenu],['경기 규칙',ruleGuide],['홈플레이트로 이동',start],['좌석 체험',seats],['캐릭터 설정',character],['환경 설정',settings],['메인 화면',()=>mode('menu')]])button(article,t,f,f===close)}
+function pause(){if(watching)return watchMenu();if(solo)return soloPause();if(challenge)return challengePause();if(room)return lobby();popup('일시정지');for(let [t,f] of [['계속하기',close],['주루 연습',runnerMenu],['경기 규칙',ruleGuide],['홈플레이트로 이동',start],['좌석 체험',seats],['캐릭터 설정',character],['환경 설정',settings],['메인 화면',()=>mode('menu')]])button(article,t,f,f===close)}
 let icons=['M6 3L20 12 6 21Z','M5 13V6Q5 3 8 3H16Q19 3 19 6V13M3 11V17H21V11M7 17V21M17 17V21M7 13H17','M8 3L2 6 4 12 7 11V21H17V11L20 12 22 6 16 3Q12 10 8 3Z','M10 2H14L15 5 18 6 21 6 23 10 20 12 21 16 18 20 15 19 14 22H10L9 19 6 20 3 17 4 14 1 11 3 7 6 7 9 5Z M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12']
 icons.splice(1,0,'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M1 20v-2a6 5 0 0 1 12 0v2M15 14q7-1 7 5v1')
 icons.splice(2,0,'M12 2 22 12 12 22 2 12Z M8 12l4 4 4-4 M12 7v9')
@@ -1839,15 +1994,19 @@ icons.splice(4,0,'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 11L11 14L16 9')
 ;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[enterField,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
 const soloBtn=$('nav').children[1]
 soloBtn.hidden=true
-function applyAdmin(me){soloBtn.hidden=!me?.admin;badges(mainNav)}
+function applyAdmin(me){soloBtn.hidden=!me?.admin;soloExtras?.forEach(b=>b.hidden=!me?.admin);badges(mainNav)}
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H15L12 11L15 14H9"/></svg>3이닝 경기',miniMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
+button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20 13 11M12 4l8 8-3 3-8-8ZM3 21l3-1-2-2Z"/></svg>고스트 스윙',ghostStart)
+button($('nav'),'<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M7 7q5 5 0 10M17 7q-5 5 0 10"/></svg>캐치볼',catchStart)
+const soloExtras=[...$('nav').children].slice(-2)
+soloExtras.forEach(b=>b.hidden=true)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5ZM6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/></svg>튜토리얼',startTutorial)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-8 0M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1M3 9.5a2.5 2.5 0 0 1 3-2.4M21 9.5a2.5 2.5 0 0 0-3-2.4"/></svg>팀',clubMenu)
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
 $('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#tutorNext').onclick=tutorialAdvance;$('#tutorEnd').onclick=()=>tutorialStop(true);$('#advance').addEventListener('click',()=>tutorialHit('run'));$('#slide').addEventListener('click',()=>tutorialHit('run'));$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
-$('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
+$('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격 · 안타 뒤 N 배트 플립<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
 $('#photo').onclick=()=>{if(room)return lobby();mode('photo')};$('#back').onclick=()=>mode('play')
 $('#snap').onclick=()=>{renderer.render(scene,cam);let a=document.createElement('a');a.download='Gocheok.png';a.href=renderer.domElement.toDataURL();a.click()}
 const guide=$('#keyGuide')
@@ -1887,6 +2046,7 @@ document.addEventListener('mousemove',e=>{
 })
 function mouseHit(){
  if(watching)return
+ if(solo&&state==='play'){soloAct();return}
  if(challenge&&!challenge.bat){trainingKey(challenge.runner?'KeyR':'KeyF');return}
  if(state==='play'&&!drill&&!runMode&&fieldOK()&&(!inBox()||!['held','pitch'].includes(flight))){smartF();return}
  if(state!=='play'||drill||runMode||!inBox())return
@@ -1989,7 +2149,8 @@ onkeydown=e=>{
  if(['KeyW','KeyA','KeyS','KeyD','KeyB','KeyG'].includes(k))lockMouse()
  if(k==='Escape'||k==='KeyU'){pause();return}
  if(watching){if(k==='KeyM')watchMenu();return}
- if(k==='KeyQ'&&!drill&&!challenge){trackBall=!trackBall;tell(trackBall?'공 추적 켜짐':'공 추적 꺼짐');return}
+ if(k==='KeyN'&&!tut.on){batFlip();return}
+ if(k==='KeyQ'&&!drill&&!challenge&&!solo){trackBall=!trackBall;tell(trackBall?'공 추적 켜짐':'공 추적 꺼짐');return}
  if(k==='ShiftLeft'||k==='ShiftRight'){
   const now=performance.now()
   if(now-lastShift<330){sprint=!sprint;tell(sprint?'전력 질주 고정':'전력 질주 해제');lastShift=-1000}
@@ -2534,6 +2695,7 @@ function sendBase(i){
  tell(names[i]+' 송구 · '+round(d)+' m')
 }
 function smartF(){
+ if(solo)return soloAct()
  if(challenge)return trainingKey('KeyF')
  if(drill||runMode)return
  if(flight==='held')shoot()
