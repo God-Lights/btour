@@ -1,0 +1,17 @@
+# Example only. Fill in your own names and IDs; nothing here is a real account value.
+name = "btour"
+main = "dist/server/index.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "btour"
+database_id = "<your-d1-database-id>"
+
+# One Room object per room code. Positions and game state live here, not in D1.
+[durable_objects]
+bindings = [{ name = "ROOMS", class_name = "Room" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

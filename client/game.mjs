@@ -851,15 +851,17 @@ function smoothPeers(dt){
   m.rotation.x+=(a.lean+(b.lean-a.lean)*u-m.rotation.x)*f
  }
 }
+function poseNow(){return [x,y,z,yaw%tau,+!!slide,+!!swing,+!!reach]}
+// Gameplay events go straight down the open socket. `pending` holds the id until the server acknowledges.
 function send(op,event=[]){
- if(room&&!room.pending){room.pending={op,event,rev:room.rev,pose:[x,y,z,yaw%tau,+!!slide,+!!swing,+!!reach]};poll(room)}
+ const r=room
+ if(!r||r.pending||r.sock?.readyState!==1)return
+ const id=r.pending=(r.actionId=(r.actionId||0)+1)
+ r.sock.send(JSON.stringify({t:'a',id,op,event,rev:r.rev,pose:poseNow()}))
+ clearTimeout(r.ackTimer)
+ r.ackTimer=setTimeout(()=>{if(r.pending===id)r.pending=0},2500)
 }
 function applyRoom(r,d){
- if(d.delta){
-  if(d.version!==r.version||!r.players){r.version=null;return}
-  d.players=d.players.map(([t,p,active],i)=>({t,p:p||r.players[i].p,active,nickname:r.players[i].nickname,b:r.players[i].b}))
-  Object.assign(d,{slot:r.slot,rev:r.rev,phase:r.phase,event:r.event,calls:r.calls})
- }
  let initial=r.rev<0,changed=r.rev!==d.rev,swap=r.slot!==d.slot
  Object.assign(r,d,{longFly:changed?d.phase==='hit'&&!!clearance(d.event):r.longFly,pitcher:d.slot===0,batter:d.slot===1})
  if(initial||changed&&['race','ready','pitch'].includes(d.phase))resetRun()
@@ -900,100 +902,95 @@ function applyRoom(r,d){
   autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({raceEnd:'레이스 종료',end:baseNo===4?'득점!':'주루 종료',miss:inside(delivery)||d.event[6]?'스트라이크!':'볼!',out:'캐치 아웃!'}[d.phase],2)
  }
 }
-function cancelUpdates(r){
- clearTimeout(r.timer)
- if(!r.jobs)return
- for(const job of r.jobs)job.controller.abort()
- r.jobs.clear()
-}
-function scheduleUpdate(r,delay){
- clearTimeout(r.timer)
- if(room===r)r.timer=setTimeout(()=>poll(r),delay)
-}
-async function poll(r){
+// ---- WebSocket transport: one socket per room, server pushes state and positions ----
+const wsURL=q=>(location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws?'+new URLSearchParams(q)
+function connect(r){
  if(room!==r)return
- const jobs=r.jobs??=new Set()
- if(r.busy)return
  clearTimeout(r.timer)
- const action=r.pending,controller=new AbortController(),begin=performance.now()
- if(action)cancelUpdates(r)
- // Overlap only movement snapshots. Gameplay events remain ordered and take priority.
- const overlap=!action&&r.online&&!r.error&&!document.hidden&&r.rtt>125
- const cap=overlap?min(3,Math.ceil(r.rtt/115)):1
- if(jobs.size>=cap){r.waiting=true;return}
- const packet=r.packet=(r.packet||0)+1
- const job={controller,action}
- jobs.add(job)
- if(action)r.busy=job
- r.waiting=false
- if(overlap){
-  const active=['hit','pitch','race'].includes(r.phase)||begin<r.movingUntil||!r.still
-  scheduleUpdate(r,max(active?105:150,r.rtt/cap,(r.serverMs||0)*.9))
+ const op=r.rev<0?r.op:'join'
+ const query={code:r.code,k:r.key,op}
+ if(op==='create'){query.title=r.title||'';query.listed=r.listed?'1':'0'}
+ const ws=r.sock=new WebSocket(wsURL(query),['gl-v1','gl.'+gameSession])
+ let opened=false
+ ws.onopen=()=>{
+  if(room!==r||r.sock!==ws)return ws.close()
+  opened=true;r.failures=0;r.pending=0;r.lastPose=0;r.signature=null
+  pingRoom(r);streamPose(r)
  }
- const stale=()=>room!==r||!jobs.has(job)||packet<=(r.applied||0)
- const timeout=setTimeout(()=>controller.abort(),action?4200:min(2400,max(850,(r.rtt||180)*4+250)))
- let interval=r.online?120:680
- try{
-  let pose=[x,y,z,yaw%tau,+!!slide,+!!(swing||arm),+!!reach].map(n=>+n.toFixed(3))
-  const signature=pose.map((v,i)=>round(v*(i===3?40:100))).join(','),same=signature===r.signature
-  const since=!action&&r.version!=null?r.players.map(p=>p.t):undefined
-  let quiet=!action&&same&&r.still&&begin-r.written<1900
-  let res=await fetch('/api/duel',{method:'POST',headers:gameHeaders(),body:JSON.stringify({code:r.code,key:r.key,packet,pose,quiet,version:since?r.version:undefined,since,...action}),signal:controller.signal})
-  if(stale())return
-  if(res.status===401){leave(false);return expireLogin()}
-  if(res.status===409){leave(false);popup('이미 참가한 방','같은 계정으로 이 방에 접속 중이에요.');button(article,'로비로',showRooms);return}
-  if(res.status===404&&r.rev>=0&&!r.host&&action?.op!=='join'){
-   r.applied=packet;r.pending={op:'join'};r.error=false;r.rev=-1;r.failures=0;return
-  }
-  if(res.status===404){leave(false);popup('방에 연결할 수 없어요','<p>방 번호와 빈자리를 확인해 주세요.</p>');button(article,'돌아가기',lobby);return}
-  if(!res.ok)throw Error()
-  let data=await res.json()
-  if(stale())return
-  if(!action&&data.version!=null&&r.version!=null&&data.version<r.version)return
-  r.applied=packet
-  let elapsed=performance.now()-begin
-  r.jitter=(r.jitter||0)*.8+abs(elapsed-(r.rtt||elapsed))*.2
-  r.rtt=r.rtt?r.rtt*.8+elapsed*.2:elapsed
-  if(!quiet)r.written=begin
-  r.still=same&&!action;r.signature=action?null:signature
-  if(action===r.pending)r.pending=null
-  r.error=false;r.failures=0
-  const moving=data.delta?data.players.some(([,p],i)=>i!==r.slot&&p!==null):true
-  if(moving)r.movingUntil=begin+480
-  applyRoom(r,data)
-  let active=['hit','pitch','race'].includes(r.phase)
-  interval=document.hidden?1600:!r.online?420:active||!quiet||begin<r.movingUntil?min(145,85+(r.jitter||0)*.32):155
- }catch{
-  if(stale()||(!action&&jobs.size>1))return
-  r.error=true;r.failures=(r.failures||0)+1
-  if(r.rev<0&&r.failures>=3){leave(false);popup('접속 실패','<p>잠시 후 다시 시도해 주세요.</p>');button(article,'돌아가기',lobby)}
- }finally{
-  clearTimeout(timeout)
-  if(jobs.delete(job)&&room===r){
-   if(r.busy===job)r.busy=null
-   if(r.pending&&!r.error){scheduleUpdate(r,0);return}
-   if(r.error){scheduleUpdate(r,min(1800,75*2**min(5,r.failures-1)));return}
-   if(r.waiting){r.waiting=false;scheduleUpdate(r,4)}
-   else if(!overlap&&!jobs.size)scheduleUpdate(r,max(4,interval-(performance.now()-begin)))
-  }
+ ws.onmessage=e=>{if(room===r&&r.sock===ws)onNet(r,JSON.parse(e.data))}
+ ws.onclose=e=>{if(room===r&&r.sock===ws)netClosed(r,e,opened)}
+}
+function pingRoom(r){
+ clearInterval(r.pinger)
+ const ping=()=>{if(r.sock?.readyState===1)r.sock.send(JSON.stringify({t:'k',c:performance.now()}))}
+ ping();r.pinger=setInterval(ping,2000)
+}
+// Positions: 20 Hz while anything changes, a one-second heartbeat while standing still.
+function streamPose(r){
+ clearInterval(r.streamer)
+ r.streamer=setInterval(()=>{
+  const ws=r.sock
+  if(room!==r||ws?.readyState!==1||ws.bufferedAmount>8192)return
+  const now=performance.now(),pose=[x,y,z,yaw%tau,+!!slide,+!!(swing||arm),+!!reach].map(n=>+n.toFixed(3))
+  const signature=pose.map((v,i)=>round(v*(i===3?40:100))).join(',')
+  if(signature===r.signature&&now-r.lastPose<1000)return
+  r.signature=signature;r.lastPose=now
+  ws.send(JSON.stringify({t:'p',p:pose}))
+ },50)
+}
+function onNet(r,m){
+ if(m.t==='s'){
+  r.error=false
+  applyRoom(r,m)
+ }else if(m.t==='p'){
+  const pl=r.players?.[m.i]
+  if(!pl)return
+  pl.p=m.p;pl.t=m.s
+  const transit=performance.now()-m.s
+  if(r.transit!=null)r.jitter=(r.jitter||0)*.9+abs(transit-r.transit)*.1
+  r.transit=transit
+  const model=rivals[m.i]
+  if(m.i!==r.slot&&pl.active&&m.p.length>=4){samplePeer(model,pl,!model.visible);model.visible=true}
+ }else if(m.t==='ack'){
+  if(m.id===r.pending){r.pending=0;clearTimeout(r.ackTimer)}
+ }else if(m.t==='k'){
+  const elapsed=performance.now()-m.c
+  r.rtt=r.rtt?r.rtt*.7+elapsed*.3:elapsed
  }
+}
+function netClosed(r,e,opened){
+ clearInterval(r.pinger);clearInterval(r.streamer)
+ if(e.code===4401){leave(false);return expireLogin()}
+ if(e.code===4409){leave(false);popup('이미 참가한 방','같은 계정으로 이 방에 접속 중이에요.');button(article,'로비로',showRooms);return}
+ if(e.code===4404||e.code===4410||e.code===4400){leave(false);popup('방에 연결할 수 없어요','<p>방 번호와 빈자리를 확인해 주세요.</p>');button(article,'돌아가기',lobby);return}
+ r.error=true;r.failures=(r.failures||0)+1
+ if(!opened){
+  // Browsers hide the HTTP status of a failed upgrade, so ask the lobby API whether the login is still valid.
+  fetch('/api/rooms',{headers:gameHeaders(),cache:'no-store'}).then(res=>{if(res.status===401&&room===r){leave(false);expireLogin()}}).catch(()=>{})
+  if(r.rev<0&&r.failures>=3){leave(false);popup('접속 실패','<p>잠시 후 다시 시도해 주세요.</p>');button(article,'돌아가기',lobby);return}
+ }
+ r.timer=setTimeout(()=>connect(r),min(1500,100*2**min(4,r.failures-1)))
 }
 function enterRoom(code,op,options={}){
  if(!/^[A-Z0-9]{8}$/.test(code)){$('#roomError').textContent='8자리 코드를 확인해 주세요.';return}
- room={code,key:crypto.randomUUID().replaceAll('-',''),rev:-1,pending:{op,...options}}
- popup('방 연결 중…');button(article,'취소',()=>{leave();showRooms()});poll(room)
+ room={code,op,key:crypto.randomUUID().replaceAll('-',''),rev:-1,players:[],...options}
+ popup('방 연결 중…');button(article,'취소',()=>{leave();showRooms()});connect(room)
 }
 function leave(notify=true){
  let r=room;room=null;rivals.forEach(m=>m.visible=false)
  if(r){
-  cancelUpdates(r)
-  if(notify)fetch('/api/duel',{method:'POST',headers:gameHeaders(),body:JSON.stringify({code:r.code,key:r.key,op:'leave'}),keepalive:true}).catch(()=>{})
+  clearTimeout(r.timer);clearTimeout(r.ackTimer);clearInterval(r.pinger);clearInterval(r.streamer)
+  const ws=r.sock
+  if(ws){
+   if(notify&&ws.readyState===1)ws.send(JSON.stringify({t:'a',id:0,op:'leave',event:[],rev:r.rev,pose:[]}))
+   ws.close(1000)
+  }
  }
  start()
 }
 function lobby(){
  if(room){
-  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 최근 서버 처리 '+round(room.serverMs||0)+' ms</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/6명<br>F 투구 · B 타격 · F/G 캐치<br>R 또는 진루 버튼으로 다음 베이스까지 달려요. 레이스에서는 홈까지 도착한 순서로 순위를 정해요.</p>')
+  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/6명<br>F 투구 · B 타격 · F/G 캐치<br>R 또는 진루 버튼으로 다음 베이스까지 달려요. 레이스에서는 홈까지 도착한 순서로 순위를 정해요.</p>')
   const roster=document.createElement('div')
   roster.className='roster'
   room.players.forEach((pl,i)=>{
@@ -1793,25 +1790,36 @@ async function ranking(op,data={},multi=false){
 }
 function grade(s){return s>=900?'S':s>=800?'A':s>=700?'B':s>=600?'C':s>=500?'D':'F'}
 let watching=null
-async function watchGame(code){
- const w=watching={code,rev:-1}
+function watchGame(code){
+ const w=watching={code,rev:-1,key:crypto.randomUUID().replaceAll('-','')}
  start();x=0;z=59;y=5;pitch=-.19;yaw=0;hud.className='watch'
- async function read(){
+ function show(d){
+  rivals.forEach((m,i)=>{
+   const pl=d.players[i]
+   const visible=!!(pl?.p.length>=4&&pl.active)
+   if(visible)samplePeer(m,pl,!m.visible)
+   m.visible=visible
+  })
+ }
+ function open(){
   if(watching!==w)return
-  try{
-   const res=await fetch('/api/watch?code='+code,{headers:gameHeaders(),signal:AbortSignal.timeout(3500)})
-   if(watching!==w)return
-   if(res.status===401){stopWatch();return expireLogin()}
-   if(res.status===404){stopWatch();return}
-   if(!res.ok)throw Error()
-   const d=await res.json()
-   if(watching!==w)return
-   rivals.forEach((m,i)=>{
-    const pl=d.players[i]
-    const visible=!!(pl?.p.length>=4&&pl.active)
-    if(visible)samplePeer(m,pl,!m.visible)
-    m.visible=visible
-   })
+  const ws=w.sock=new WebSocket(wsURL({code,k:w.key,op:'watch'}),['gl-v1','gl.'+gameSession])
+  let opened=false
+  ws.onopen=()=>{opened=true;w.error=false;w.failures=0}
+  ws.onmessage=e=>{
+   if(watching!==w||w.sock!==ws)return
+   const m=JSON.parse(e.data)
+   if(m.t==='p'){
+    const pl=w.players?.[m.i]
+    if(!pl)return
+    pl.p=m.p;pl.t=m.s
+    const model=rivals[m.i]
+    if(pl.active&&m.p.length>=4){samplePeer(model,pl,!model.visible);model.visible=true}
+    return
+   }
+   if(m.t!=='s')return
+   const d={...m,elapsed:max(0,(m.serverTime-m.changed)/1000)}
+   show(d)
    if(w.rev!==d.rev){
     collect()
     if(d.phase==='hit'){flight='hit';bp.fromArray(d.event);vel.fromArray(d.event,3)}
@@ -1823,13 +1831,23 @@ async function watchGame(code){
     if(flight!=='held'){bp.addScaledVector(vel,t);bp.y-=4.905*t*t;vel.y-=9.81*t}
    }
    Object.assign(w,d);w.error=false
-  }catch{w.error=true}
-  if(watching===w)w.timer=setTimeout(read,w.error?1300:220)
+  }
+  ws.onclose=e=>{
+   if(watching!==w||w.sock!==ws)return
+   if(e.code===4401){stopWatch();return expireLogin()}
+   if(e.code===4404||e.code===4410||e.code===4400){stopWatch();return}
+   w.error=true;w.failures=(w.failures||0)+1
+   if(!opened)fetch('/api/rooms',{headers:gameHeaders(),cache:'no-store'}).then(res=>{if(res.status===401&&watching===w){stopWatch();expireLogin()}}).catch(()=>{})
+   w.timer=setTimeout(open,min(1500,200*2**min(3,w.failures-1)))
+  }
+  // Keep the connection warm through idle proxies.
+  clearInterval(w.pinger)
+  w.pinger=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({t:'k',c:0}))},15000)
  }
- read()
+ open()
 }
 function stopWatch(){
- clearTimeout(watching?.timer);watching=null;hud.className=''
+ clearTimeout(watching?.timer);clearInterval(watching?.pinger);const ws=watching?.sock;watching=null;ws?.close(1000);hud.className=''
  rivals.forEach(m=>m.visible=false);mode('menu');showRooms()
 }
 function watchStep(dt){
@@ -2292,8 +2310,9 @@ document.addEventListener('lostpointercapture',e=>{
 function interrupt(){freeMouse=false;reset();autoRun=false}
 function resumeNetwork(){
  if(!room||document.hidden)return
- room.signature=null;room.version=null
- if(!room.busy){cancelUpdates(room);poll(room)}
+ room.signature=null
+ if(!room.sock||room.sock.readyState>1){clearTimeout(room.timer);connect(room)}
+ else if(room.sock.readyState===1)pingRoom(room)
 }
 window.addEventListener('online',resumeNetwork)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else resumeNetwork()})
