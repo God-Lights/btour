@@ -1,0 +1,90 @@
+{
+const {Room}=await import(process.cwd()+'/dist/server/index.js')
+const {fakeContext,fakeDB,FakeSocket}=await import(process.cwd()+'/tests/fakes.mjs')
+const nap=ms=>new Promise(r=>setTimeout(r,ms))
+const oneWay=latency/2,ctx=fakeContext(),db=fakeDB(),server=new Room(ctx,{DB:db})
+await server.ready
+const keyOf=url=>new URL(url).searchParams.get('k')
+let sockets=[],uplink=[]
+// Stands in for the browser WebSocket: delivery is delayed by half the round trip in each direction.
+globalThis.location={protocol:'https:',host:'test'}
+globalThis.WebSocket=class{
+ constructor(url,protocols){
+  this.url=url;this.readyState=0;sockets.push(this)
+  const q=new URL(url).searchParams
+  assertProtocols(protocols)
+  setTimeout(()=>{
+   const peer=this.peer=new FakeSocket()
+   const send=peer.send.bind(peer)
+   peer.send=text=>{send(text);setTimeout(()=>this.readyState===1&&this.onmessage?.({data:text}),oneWay)}
+   peer.close=code=>{peer.readyState=3;peer.closed=code;setTimeout(()=>{this.readyState=3;this.onclose?.({code})},oneWay)}
+   ctx.acceptWebSocket(peer,[keyOf(url)])
+   this.readyState=1;this.onopen?.()
+   server.admit(peer,{op:q.get('op'),code:q.get('code'),key:keyOf(url),owner:'me',nick:'나',title:q.get('title')||'',listed:q.get('listed')==='1',exp:Date.now()+1e6})
+  },oneWay)
+ }
+ get bufferedAmount(){return 0}
+ send(text){uplink.push([performance.now(),JSON.parse(text)]);setTimeout(()=>this.peer.readyState===1&&server.webSocketMessage(this.peer,text),oneWay)}
+ close(code=1000){
+  if(this.readyState===3)return
+  this.readyState=3;setTimeout(()=>{this.peer.readyState=3;server.webSocketClose(this.peer)},oneWay)
+ }
+}
+function assertProtocols(p){assert.deepEqual(p.slice(0,1),['gl-v1']);assert(p[1].startsWith('gl.'))}
+gameSession='a'.repeat(64)
+start()
+// A second player is a raw socket attached to the same Room, with the same link delay as the client.
+const peer=new FakeSocket(),arrivals=[]
+ctx.acceptWebSocket(peer,['9'.repeat(32)])
+const peerSend=peer.send.bind(peer);peer.send=t=>{peerSend(t);const m=JSON.parse(t);if(m.t==='p')arrivals.push([performance.now(),m])}
+enterRoom('TESTROOM','create',{title:'지연',listed:true})
+await nap(oneWay*2+200)
+assert.equal(sockets.length,1,'exactly one connection per room, no request overlap');assert.equal(room.rev>=0,true)
+server.admit(peer,{op:'join',code:'TESTROOM',key:'9'.repeat(32),owner:'other',nick:'상대',exp:Date.now()+1e6})
+await nap(oneWay+60)
+assert.equal(room.players.length,2);assert.equal(rivals[1].visible,false)
+
+// 1. positions stream at ~20 Hz and reach the other player after exactly one one-way trip
+let xs=0;const mover=setInterval(()=>{x=++xs*.1},16)
+const t0=performance.now();arrivals.length=0
+await nap(1000);clearInterval(mover)
+const gaps=arrivals.slice(1).map((a,i)=>a[0]-arrivals[i][0]),mean=gaps.reduce((s,g)=>s+g,0)/gaps.length
+console.log('positions',arrivals.length,'mean interval',Math.round(mean),'ms, one-way',oneWay,'ms')
+assert(arrivals.length>=14,'at least 14 position packets per second');assert(mean<75)
+assert(Math.max(...gaps)<150+oneWay*.2,'no multi-hundred-ms stalls')
+// 2. a standing player falls back to a one-second heartbeat
+uplink.length=0;await nap(1500)
+assert(uplink.filter(([,m])=>m.t==='p').length<=3,'idle heartbeat')
+// 3. our avatar appears for the peer, and the peer's position moves ours with no poll cycle
+peer.sent.length=0
+server.pose('9'.repeat(32),[3,0,40,1,0,0,0],Date.now()+100)
+await nap(oneWay+30)
+assert.equal(rivals[1].visible,true)
+// 4. gameplay messages leave immediately and are acknowledged once
+const before=uplink.length,mark=performance.now()
+send('base',[1])
+assert.equal(uplink.at(-1)[1].op,'base');assert(uplink.at(-1)[0]-mark<10,'actions are not queued behind positions')
+send('base',[1]);assert.equal(uplink.length,before+1,'duplicate blocked until acknowledged')
+await nap(latency+80);assert.equal(room.pending,0)
+// 5. real round trip equals the link, not link plus server work
+await nap(2200)
+console.log('measured RTT',Math.round(room.rtt),'ms for configured',latency,'ms')
+assert(Math.abs(room.rtt-latency)<Math.max(25,latency*.15))
+// 6. server pushes: a state change made elsewhere (host reset) reaches us without any request from us
+const rev=room.rev,sent=uplink.length
+server.act(peer,server.g.host,{id:1,op:'reset',event:[],pose:[],rev:server.g.rev},Date.now())
+await nap(oneWay+40)
+assert.notEqual(room.rev,rev,'state arrived by push')
+// 7. reconnect after a dropped link, keeping the same player slot
+const slot=room.slot,count=sockets.length
+sockets[0].peer.close(1006)
+await nap(oneWay+350+oneWay*2+150)
+assert.equal(sockets.length,count+1,'reconnected');assert(sockets.at(-1).url.includes('op=join'));assert.equal(room.slot,slot);assert(!room.error)
+// 8. leaving stops all traffic and closes the socket
+leave(true)
+const total=uplink.length;await nap(500)
+assert.equal(uplink.length,total,'no traffic after leave');assert.equal(sockets.at(-1).readyState,3)
+await nap(oneWay*2+50)
+console.log('push delivery, reconnect with same slot, leave cleanup passed')
+process.exit(0)
+}

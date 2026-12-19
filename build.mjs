@@ -6,4 +6,4 @@ for(let path of fs.readdirSync('client',{recursive:true})){
  assets['/'+path]=[mime,fs.readFileSync('client/'+path,'base64')]
 }
 fs.mkdirSync('dist/server',{recursive:true})
-fs.writeFileSync('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+fs.readFileSync('client/control.mjs','utf8')+'\n'+fs.readFileSync('worker.mjs','utf8'))
+fs.writeFileSync('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+fs.readFileSync('client/control.mjs','utf8')+'\n'+fs.readFileSync('room.mjs','utf8')+'\n'+fs.readFileSync('worker.mjs','utf8'))
