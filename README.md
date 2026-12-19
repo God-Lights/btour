@@ -22,7 +22,7 @@ node tests/ping.mjs 300
 
 ## CI와 배포
 
-[ci.yml](.github/workflows/ci.yml)은 푸시마다 `npm test`를 실행하고 번들을 아티팩트로 올립니다. [deploy.yml](.github/workflows/deploy.yml)은 Actions 탭에서 수동으로만 실행되며, 시크릿 `CLOUDFLARE_API_TOKEN`과 변수 `CLOUDFLARE_ACCOUNT_ID`, `WORKER_NAME`, `D1_DATABASE_NAME`, `D1_DATABASE_ID`가 필요합니다.
+[ci.yml](.github/workflows/ci.yml)은 푸시마다 `npm test`를 실행하고 번들을 아티팩트로 올립니다. [deploy.yml](.github/workflows/deploy.yml)은 Actions 탭에서 수동으로만 실행되며, 시크릿 `CLOUDFLARE_API_TOKEN` 하나만 필요합니다. Worker 이름(`btour`), D1(`btour-db`), 계정 ID는 기본값이 들어 있고 같은 이름의 저장소 변수로 덮어쓸 수 있습니다.
 
 ## 주요 파일
 
