@@ -1,4 +1,4 @@
-import {validNickname,combinedHit,totalParts,hitPoints,traceHit,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,totalParts,hitPoints,traceHit,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -299,6 +299,39 @@ part('white',0,1.09,0,.52,.64,.31);part(wine,0,.8,0,.51,.08,.32);part('#d99c76',
 let limbs=[]
 for(let s of [-1,1]){limbs.push(part('white',s*.13,.46,0,.22,.68,.25),part(wine,s*.34,1.13,0,.15,.5,.23));part(dark,s*.13,.088,-.04,.23,.17,.34)}
 let label=mesh(new T.PlaneGeometry(.47,.51),wine,0,1.1,.158,player)
+// Team uniforms: jersey, sleeves and cap take the team colour; the chest shows nickname and number.
+const lightOn=hex=>{const n=parseInt(hex.slice(1),16);return ((n>>16)*.299+((n>>8)&255)*.587+(n&255)*.114)>150}
+const jerseys=new Map()
+function jerseyLabel(name,num,hex){
+ const key=name+'|'+num+'|'+hex
+ let m=jerseys.get(key)
+ if(!m){
+  if(jerseys.size>60)jerseys.clear()
+  const ink=lightOn(hex)?'#1b1b1f':'#ffffff'
+  m=texture(256,280,c=>{c.fillStyle=hex;c.fillRect(0,0,256,280);c.fillStyle=ink;c.textAlign='center';c.font='bold 52px sans-serif';c.fillText(name,128,60,236);c.font='900 190px Arial';c.fillText(String(num),128,245,250)})
+  jerseys.set(key,m)
+ }
+ return m
+}
+function dress(m,p){
+ const team=TEAMS[p?.team]
+ if(!team)return false
+ const key=p.team+'|'+p.number+'|'+p.nickname
+ if(m.userData.dressed===key)return true
+ m.userData.dressed=key
+ const body=mat(team[1]),trim=mat(lightOn(team[1])?'#1b1b1f':'#ffffff')
+ for(const i of [0,3,4,6,9])m.children[i].material=body
+ m.children[1].material=trim
+ m.children[11].material=jerseyLabel(p.nickname,p.number,team[1])
+ return true
+}
+const stock=player.children.map(c=>c.material)
+function dressLocal(profile){
+ if(profile&&dress(player,profile))return
+ if(!player.userData.dressed)return
+ player.userData.dressed=null
+ player.children.forEach((c,i)=>c.material=stock[i]);uniform()
+}
 function uniform(){label.material=texture(256,280,c=>{c.fillStyle='white';c.fillRect(0,0,256,280);c.fillStyle=wine;c.textAlign='center';c.font='bold 56px sans-serif';c.fillText(cfg.name,128,62,245);c.font='900 195px Arial';c.fillText(cfg.num,128,247,250)})}
 uniform()
 let shadow=mesh(new T.CircleGeometry(.48,24),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3}),0,.02,0);shadow.rotation.x=-PI/2
@@ -875,6 +908,7 @@ function applyRoom(r,d){
   let pl=d.players[i]
   let visible=!!(i!==d.slot&&pl?.active&&pl.p.length>=4)
   if(visible)samplePeer(m,pl,!m.visible||swap||changed&&['race','ready'].includes(d.phase))
+  if(pl)dress(m,pl)
   m.visible=visible
  })
  if(initial||swap&&d.phase!=='race'||changed&&['ready','race'].includes(d.phase)){
@@ -883,6 +917,7 @@ function applyRoom(r,d){
   else if(r.batter)takeBox()
   else{onRubber();[x,z]=[[14,28],[-14,28],[11,5],[-11,5]][d.slot-2];y=0;yaw=atan2(x,z-51)}
  }
+ if(initial)dressLocal(glUser?.profile)
  if(d.hr&&!r.hrShown){r.hrShown=true;homeRun()}
  if(!changed)return
  if(beatStart!==null)close()
@@ -977,7 +1012,7 @@ function enterRoom(code,op,options={}){
  popup('방 연결 중…');button(article,'취소',()=>{leave();showRooms()});connect(room)
 }
 function leave(notify=true){
- let r=room;room=null;rivals.forEach(m=>m.visible=false)
+ let r=room;room=null;rivals.forEach(m=>m.visible=false);dressLocal(null)
  if(r){
   clearTimeout(r.timer);clearTimeout(r.ackTimer);clearInterval(r.pinger);clearInterval(r.streamer)
   const ws=r.sock
@@ -1015,9 +1050,11 @@ function stopListing(){
 }
 function showRooms(){
  if(!glUser)return checkLogin()
- popup('멀티플레이','<div id="roomsPanel"><div class="accountBar"><strong id="accountName"></strong><button id="mpLogout">GL 계정</button></div><div class="roomTools"><button class="primary" id="createRoom">＋ 방 만들기</button><button id="privateJoin">코드로 참가</button></div><div class="roomsTitle"><b id="roomCount">공개 방</b><button id="reloadRooms">↻ 새로고침</button></div><div id="roomList" aria-live="polite">방을 찾고 있어요…</div><small id="listState"></small></div>')
- $('#accountName').textContent=glUser.nickname+' 님'
- $('#mpLogout').onclick=()=>window.open('https://account.officialgl.com/','_blank','noopener')
+ popup('멀티플레이','<div id="roomsPanel"><div class="accountBar"><strong id="accountName"></strong><span><button id="mpProfile">프로필</button><button id="mpLogout">로그아웃</button></span></div><div class="roomTools"><button class="primary" id="createRoom">＋ 방 만들기</button><button id="privateJoin">코드로 참가</button></div><div class="roomsTitle"><b id="roomCount">공개 방</b><button id="reloadRooms">↻ 새로고침</button></div><div id="roomList" aria-live="polite">방을 찾고 있어요…</div><small id="listState"></small></div>')
+ $('#accountName').textContent='#'+glUser.profile.number+' '+glUser.profile.nickname+' 님'
+ $('#accountName').style.borderLeft='6px solid '+TEAMS[glUser.profile.team][1];$('#accountName').style.paddingLeft='8px'
+ $('#mpProfile').onclick=()=>profileForm(false)
+ $('#mpLogout').onclick=logoutMulti
  $('#createRoom').onclick=newRoom
  $('#privateJoin').onclick=codeRoom
  $('#reloadRooms').onclick=listRooms
@@ -1034,6 +1071,7 @@ async function listRooms(){
  try{
   const res=await fetch('/api/rooms',{cache:'no-store',signal:controller.signal})
   if(res.status===401&&controller===roomFetch)return expireLogin()
+  if(res.status===403&&controller===roomFetch){glUser.profile=null;return profileForm(true)}
   if(!res.ok)throw Error()
   let {rooms}=await res.json()
   if(controller!==roomFetch)return
@@ -1584,7 +1622,7 @@ guide.addEventListener('close',()=>{reset();lockMouse()})
 $('#keysClose').onclick=openKeys
 $('#keysMenu').onclick=openKeys
 const mainNav=$('nav')
-const quickButtons=root=>Array.from(root.querySelectorAll('button')).filter(b=>!b.closest('[hidden],#aim,#roomList,#mpLogout'))
+const quickButtons=root=>Array.from(root.querySelectorAll('button')).filter(b=>!b.closest('[hidden],#aim,#roomList,#mpLogout,#mpProfile,#pfTeams'))
 function badges(root){
  if(root===article&&(modal.hidden||beatStart!==null))return
  quickButtons(root).forEach((b,i)=>{
@@ -1713,16 +1751,16 @@ function renamePlayer(d){
  button(article,'랭킹에 적용',()=>{const nickname=readNickname();if(nickname)ranking('rename',{nickname})},true)
  button(article,'취소',loginSolo)
 }
-// Multiplayer identity is GL Account. Login starts only from the button, never automatically.
-const GL_LOGIN='https://account.officialgl.com/'
+// Multiplayer accounts: GL Account proves who you are, the service keeps its own session and profile.
+// Login starts only from the button, never automatically, even when GL Account is already signed in.
 let glUser=null
 function logoutGame(){
  sessionKey='';++requestSeq;close()
 }
 function glLogin(note){
- popup('멀티플레이 로그인','<b class="gold">GL Account로 로그인하세요</b><p>멀티플레이는 GL Account 계정으로 입장해요. 이미 GL에 로그인되어 있으면 버튼을 누르는 즉시 돌아와요.</p>'+(note?'<b id="err"></b>':''))
+ popup('멀티플레이 로그인','<b class="gold">GL Account로 로그인하세요</b><p>멀티플레이는 GL Account 계정과 프로필로 입장해요. GL에 이미 로그인되어 있어도 이 버튼을 눌러야 로그인돼요.</p><b id="err"></b>')
  if(note)$('#err').textContent=note
- button(article,'GL Account로 로그인',()=>{location.href=GL_LOGIN+'?return='+encodeURIComponent(location.origin+'/')},true)
+ button(article,'GL Account로 로그인',()=>{location.href='/auth/login'},true)
  button(article,'뒤로',close)
 }
 function expireLogin(){
@@ -1737,12 +1775,74 @@ async function checkLogin(){
   if(res.status===401){glUser=null;return glLogin()}
   if(!res.ok)throw Error()
   glUser=await res.json()
-  showRooms()
+  glUser.profile?showRooms():profileForm(true)
  }catch{
   if(seq!==requestSeq||modal.hidden)return
-  popup('연결 실패','GL Account 확인에 실패했어요. 잠시 후 다시 시도해 주세요.')
+  popup('연결 실패','계정 확인에 실패했어요. 잠시 후 다시 시도해 주세요.')
   button(article,'다시 시도',checkLogin,true);button(article,'뒤로',close)
  }
+}
+function jerseyPreview(hex,number){
+ const ink=lightOn(hex)?'#1b1b1f':'#ffffff'
+ return '<svg viewBox="0 0 120 110" role="img" aria-label="유니폼 미리보기"><path d="M38 6L6 22 16 48 30 42V104H90V42L104 48 114 22 82 6Q60 30 38 6Z" fill="'+hex+'" stroke="#00000055" stroke-width="2"/><text x="60" y="78" text-anchor="middle" font-family="Arial" font-weight="900" font-size="46" fill="'+ink+'">'+number+'</text></svg>'
+}
+function profileForm(isNew){
+ const have=glUser.profile,pick={team:have?.team||'red'}
+ popup(isNew?'프로필 만들기':'프로필','<div class="profile"><div id="jersey"></div><div><label>닉네임<input id="pfName" maxlength="10" autocomplete="off" placeholder="예) 고척히어로"></label><label>등번호<input id="pfNum" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="0~99"></label></div></div><b>팀 컬러</b><div id="pfTeams" class="swatches"></div><p class="note">닉네임과 등번호, 팀 컬러가 다른 선수에게 보이고 유니폼에 반영돼요. 닉네임은 한글·영문을 포함한 1~10자이고 다른 사람과 겹칠 수 없어요.</p><b id="err"></b>')
+ $('#pfName').value=have?.nickname||(validNickname(cfg.name)?cfg.name:'')
+ $('#pfNum').value=have?String(have.number):/^\d{1,2}$/.test(cfg.num)?cfg.num:''
+ const draw=()=>{
+  $('#jersey').innerHTML=jerseyPreview(TEAMS[pick.team][1],$('#pfNum').value.replace(/\D/g,'').slice(0,2)||'0')
+  for(const b of $('#pfTeams').children)b.setAttribute('aria-pressed',String(b.dataset.team===pick.team))
+ }
+ for(const [id,[name,hex]] of Object.entries(TEAMS)){
+  const b=document.createElement('button')
+  b.type='button';b.dataset.team=id;b.title=name;b.setAttribute('aria-label',name+' 팀');b.style.background=hex
+  b.onclick=()=>{pick.team=id;draw()}
+  $('#pfTeams').append(b)
+ }
+ $('#pfNum').oninput=draw;draw()
+ button(article,isNew?'가입하기':'저장',async e=>{
+  const nickname=$('#pfName').value.normalize().trim(),num=$('#pfNum').value.trim()
+  if(!validNickname(nickname))return $('#err').textContent='닉네임은 한글·영문을 포함한 1~10자로 입력하세요. 숫자 5자리는 연속으로 쓸 수 없어요.'
+  if(!/^\d{1,2}$/.test(num))return $('#err').textContent='등번호는 0~99 사이 숫자로 입력하세요.'
+  e.currentTarget.disabled=true
+  try{
+   const res=await fetch('/api/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nickname,number:num,team:pick.team}),signal:AbortSignal.timeout(8000)})
+   if(modal.hidden)return
+   if(res.status===401)return expireLogin()
+   if(res.status===409){e.currentTarget.disabled=false;return $('#err').textContent='이미 사용 중인 닉네임이에요.'}
+   if(!res.ok)throw Error()
+   glUser.profile=await res.json();showRooms()
+  }catch{
+   if(modal.hidden)return
+   e.currentTarget.disabled=false;$('#err').textContent='저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  }
+ },true)
+ button(article,'취소',isNew?close:showRooms)
+ if(!isNew)button(article,'탈퇴하기',leaveService)
+}
+function leaveService(){
+ popup('탈퇴하기','프로필(닉네임·등번호·팀 컬러)과 이 서비스의 로그인 정보가 삭제되고 복구할 수 없어요. GL Account와 솔로 랭킹 기록은 그대로예요.')
+ button(article,'취소',()=>profileForm(false),true)
+ button(article,'탈퇴하기',async e=>{
+  e.currentTarget.disabled=true
+  try{
+   const res=await fetch('/api/profile/delete',{method:'POST',headers:{'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)})
+   if(modal.hidden)return
+   if(!res.ok&&res.status!==401)throw Error()
+   glUser=null;dressLocal(null)
+   popup('탈퇴했어요','프로필과 로그인 정보를 삭제했어요. 다시 이용하려면 새로 가입해 주세요.');button(article,'확인',close,true)
+  }catch{
+   if(modal.hidden)return
+   popup('탈퇴하지 못했어요','잠시 후 다시 시도해 주세요.');button(article,'다시 시도',leaveService,true);button(article,'취소',()=>profileForm(false))
+  }
+ })
+}
+async function logoutMulti(){
+ glUser=null
+ close()
+ fetch('/api/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}',keepalive:true}).catch(()=>{})
 }
 function loginSolo(){loginPlayer()}
 function loginPlayer(){
@@ -1810,6 +1910,7 @@ function watchGame(code){
    const pl=d.players[i]
    const visible=!!(pl?.p.length>=4&&pl.active)
    if(visible)samplePeer(m,pl,!m.visible)
+   if(pl)dress(m,pl)
    m.visible=visible
   })
  }
@@ -2497,4 +2598,16 @@ if(bat.visible)line('#efbe82',8,bat.position.toArray(),bat.localToWorld(new T.Ve
 if(mitt.visible)dot3(mitt.position,.17,'#ac592b')
 if(ball.visible){dot3(bp,.123,'#a73138');dot3(bp,.102,'#fffadc')}
 }}
+}
+// Back from GL Account. The login result is shown only because the user pressed the login button.
+{
+ const result=typeof location!=='undefined'&&new URLSearchParams(location.search).get('login')
+ if(result){
+  history.replaceState(null,'',location.pathname)
+  if(result==='ok')lobby()
+  else{
+   popup('로그인하지 못했어요',result==='error'?'GL Account에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.':'로그인이 확인되지 않았어요. 로그인 버튼을 다시 눌러 주세요.')
+   button(article,'확인',close,true)
+  }
+ }
 }

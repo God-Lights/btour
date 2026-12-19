@@ -17,6 +17,7 @@ act.n=0
  assert.equal(a.last('s').slot,0);assert.equal(b.last('s').slot,1)
  assert.equal(a.last('s').title,'테스트 방!');assert.equal(a.last('s').host,true);assert.equal(b.last('s').host,false)
  assert.deepEqual(b.last('s').players.map(p=>p.nickname),['선수1','선수2'])
+ assert.deepEqual(b.last('s').players.map(p=>[p.number,p.team]),[[1,'blue'],[2,'green']],'uniform data is shared with the room')
  const text=JSON.stringify(b.sent);assert(!text.includes('owner')&&!text.includes('1'.repeat(32)),'no owner or room keys are sent')
  const dup=connect(room,ctx,{id:3})
  // Another tab of the same account is refused. Account ids derive from the owner string.

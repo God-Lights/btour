@@ -21,9 +21,15 @@ node tests/ping.mjs 300
 
 전체 테스트는 `npm test`로 실행할 수 있습니다. 빌드 결과는 `dist/server/index.js`입니다. 운영 환경에서는 Workers 호환 런타임, `DB`라는 D1 바인딩, `ROOMS`라는 Durable Object 바인딩(클래스 `Room`)을 사용합니다. 설정 예시는 [wrangler.example.toml](wrangler.example.toml)입니다. 별도 환경에서는 빈 DB에 `drizzle/*.sql`을 번호 순서로 적용하세요. 테스트는 외부 계정이나 운영 DB 없이 실행됩니다.
 
-## 멀티플레이 로그인 (GL Account)
+## 멀티플레이 계정과 프로필
 
-멀티플레이는 GL Account(account.officialgl.com) 로그인을 씁니다. 서비스 주소 `https://btour.officialgl.com`(`https://gocheok.officialgl.com`도 같은 Worker로 연결)이 `*.officialgl.com`이라 `gl_session` 쿠키 방식입니다. Worker가 쿠키를 `POST /api/internal/verify-session`으로 검증하고(결과는 45초 캐시), 사용자 식별자는 `user.id`입니다. 로그인은 사용자가 버튼을 눌렀을 때만 시작합니다. Worker 시크릿 `GL_ACCOUNT_KEY`가 필요하고, GL 쪽에 서비스 등록과 `btour.officialgl.com` 허용이 필요합니다. 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
+멀티플레이는 GL Account(account.officialgl.com)로 본인 확인을 하고, 서비스가 자체 세션과 프로필을 갖습니다.
+
+- **로그인**: 버튼을 눌러야만 시작합니다. GL에 이미 로그인되어 있어도 자동으로 로그인되지 않습니다. 버튼 → `/auth/login`(일회용 state 쿠키 발급) → GL → `/auth/callback`에서 state를 검사하고 GL에 한 번 확인한 뒤 `btour_session` 쿠키(3일, HttpOnly)를 발급합니다. 사용자 식별자는 `user.id`입니다.
+- **프로필**: 처음 로그인하면 닉네임(1~10자, 중복 불가·대소문자 무시), 등번호(0~99), 팀 컬러(8색)를 정해 가입합니다. 팀 컬러에 따라 유니폼(상의·소매·모자·가슴 번호)이 바뀌고 다른 플레이어에게도 같은 색으로 보입니다.
+- **탈퇴**: 프로필 화면의 "탈퇴하기"가 프로필과 이 서비스의 모든 로그인을 삭제합니다. GL Account와 솔로 랭킹은 건드리지 않습니다. 로그아웃은 이 서비스의 세션만 지웁니다.
+- **설정**: Worker 시크릿 `GL_ACCOUNT_KEY`, 선택 변수 `SERVICE_ORIGINS`(기본 `btour`·`gocheok`의 officialgl.com 주소), `ADMIN_USER_IDS`. GL 쪽에 서비스 등록과 두 도메인 허용이 필요합니다. DB는 `drizzle/0006_profiles.sql`이 필요합니다.
+- 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
 
 ## CI와 배포
 

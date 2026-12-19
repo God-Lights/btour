@@ -17,7 +17,7 @@ export class Room{
   const h=req.headers
   const info={
    op:h.get('X-Room-Op'),code:h.get('X-Room-Code'),key:h.get('X-Room-Key'),owner:h.get('X-Room-Owner'),
-   nick:decodeURIComponent(h.get('X-Room-Nick')||''),title:decodeURIComponent(h.get('X-Room-Title')||''),
+   nick:decodeURIComponent(h.get('X-Room-Nick')||''),number:Number(h.get('X-Room-Number')),team:h.get('X-Room-Team')||'',title:decodeURIComponent(h.get('X-Room-Title')||''),
    listed:h.get('X-Room-Listed')==='1',exp:Number(h.get('X-Room-Exp'))
   }
   const [client,server]=Object.values(new WebSocketPair())
@@ -55,7 +55,7 @@ export class Room{
    if(!g){
     const label=Array.from(info.title.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9 _!.-]/gu,'').trim()).slice(0,20).join('')
     this.g={code:info.code,title:label||'고척돔 '+info.code.slice(-4),listed:info.listed,host:info.key,ids:[info.key],
-     users:{[info.key]:{t:now,p:[],b:0,nickname:info.nick,owner:info.owner}},phase:'ready',rev:0,event:[],calls:[],seq:0}
+     users:{[info.key]:{t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner}},phase:'ready',rev:0,event:[],calls:[],seq:0}
     if(this.env.DB)this.background(()=>this.env.DB.prepare('DELETE FROM rooms WHERE updated<?').bind(now-3600000).run())
    }else if(!g.users[info.key])return deny(4404,'taken')
   }else if(info.op==='join'){
@@ -68,14 +68,14 @@ export class Room{
      if(this.connected(twin)||twin===g.host)return deny(4409,'duplicate')
      this.remove(twin,now)
     }
-    g.users[info.key]={t:now,p:[],b:0,nickname:info.nick,owner:info.owner};g.ids.push(info.key)
+    g.users[info.key]={t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner};g.ids.push(info.key)
     if(g.ids.length===2&&g.phase!=='race')this.reset(now)
    }
   }else return deny(4400,'op')
   const u=this.g.users[info.key]
   // A newer socket for the same player replaces the older one.
   for(const w of this.sockets())if(w!==ws){const a=this.att(w);if(!a.watch&&a.key===info.key){try{w.close(4000,'replaced')}catch{}}}
-  u.off=0;u.t=now
+  u.off=0;u.t=now;u.nickname=info.nick;u.number=info.number;u.team=info.team
   attach({key:info.key,watch:false,exp:info.exp})
   this.idleSince=0
   this.commit(now)
@@ -189,7 +189,7 @@ export class Room{
    online:ids.length>1&&ids.slice(0,2).every(k=>this.connected(k)),
    players:ids.map(k=>{
     const live=this.pos.get(k),src=live&&live.t>users[k].t?live:users[k]
-    return {nickname:users[k].nickname,p:src.p,t:src.t,b:users[k].b,active:this.connected(k)}
+    return {nickname:users[k].nickname,number:users[k].number,team:users[k].team,p:src.p,t:src.t,b:users[k].b,active:this.connected(k)}
    })
   }
  }

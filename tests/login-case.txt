@@ -5,43 +5,78 @@ button=(parent,text,fn,primary)=>{shown.push([text,fn]);return origButton(parent
 const labels=()=>shown.map(b=>b[0])
 const fresh=()=>{shown.length=0;glUser=null;modal.hidden=false}
 globalThis.location={protocol:'https:',host:'btour.officialgl.com',origin:'https://btour.officialgl.com',href:'https://btour.officialgl.com/'}
-let requests=[],status=401,payload={}
-globalThis.fetch=async(url)=>{requests.push(String(url));return Response.json(payload,{status})}
+let requests=[],bodies=[],script=[]
+// script: [status, json] answers, consumed in order; the last one repeats
+globalThis.fetch=async(url,init={})=>{requests.push(String(url));bodies.push(init.body);const [st,data]=script.length>1?script.shift():script[0];return Response.json(data,{status:st})}
 const opened=[];window.open=(...a)=>opened.push(a)
+const click=(label,e={currentTarget:{}})=>shown.filter(b=>b[0]===label).at(-1)[1](e)
+const reset=()=>{requests=[];bodies=[]}
 
 // 1. Logged out: a login button is shown, and the browser is not sent anywhere on its own.
-fresh();status=401;lobby();await nap(30)
+fresh();script=[[401,{}]];lobby();await nap(30)
 assert.deepEqual(requests,['/api/me'])
 assert(labels().includes('GL Account로 로그인'));assert(labels().includes('뒤로'))
-assert.equal(location.href,'https://btour.officialgl.com/','no automatic redirect to GL')
+assert.equal(location.href,'https://btour.officialgl.com/','no automatic redirect to GL, even if GL has a session')
 assert.equal(room,null)
-// 2. Only the button starts the login, with the return address URL-encoded.
-shown.find(b=>b[0]==='GL Account로 로그인')[1]()
-assert.equal(location.href,'https://account.officialgl.com/?return='+encodeURIComponent('https://btour.officialgl.com/'))
-// 3. GL Account unreachable: retry, not a login screen and not a redirect.
-location.href='https://btour.officialgl.com/';fresh();status=503;lobby();await nap(30)
+// 2. Only the button starts the login, through the service's own /auth/login.
+click('GL Account로 로그인');assert.equal(location.href,'/auth/login')
+// 3. Outage: retry, not a login screen and not a redirect.
+location.href='https://btour.officialgl.com/';fresh();script=[[503,{}]];lobby();await nap(30)
 assert(labels().includes('다시 시도'));assert(!labels().includes('GL Account로 로그인'));assert.equal(location.href,'https://btour.officialgl.com/')
-// 4. Logged in: the lobby opens with the GL nickname and a list request.
-fresh();requests=[];status=200;payload={nickname:'고척히어로',admin:false,rooms:[]};lobby();await nap(60)
-assert.equal(glUser.nickname,'고척히어로');assert(requests.includes('/api/rooms'))
-assert.equal($('#accountName').textContent,'고척히어로 님')
-$('#mpLogout').onclick();assert.equal(opened[0][0],'https://account.officialgl.com/')
-// 5. A login that expires while playing shows the button again and does not redirect.
+// 4. Signed in without a profile: sign-up form, then the lobby after saving.
+fresh();reset();script=[[200,{profile:null,admin:false}]];lobby();await nap(30)
+assert(labels().includes('가입하기'));assert.equal(glUser.profile,null)
+assert.equal($('#pfTeams').children.length,8,'eight team colours')
+$('#pfName').value='고척히어로';$('#pfNum').value='7';$('#pfTeams').children[4].onclick()
+script=[[200,{nickname:'고척히어로',number:7,team:'blue'}],[200,{rooms:[]}]];reset()
+await click('가입하기');await nap(60)
+assert.deepEqual(JSON.parse(bodies[0]),{nickname:'고척히어로',number:'7',team:'blue'});assert.equal(requests[0],'/api/profile')
+assert.equal(glUser.profile.team,'blue');assert(requests.includes('/api/rooms'))
+assert.equal($('#accountName').textContent,'#7 고척히어로 님')
+// 5. Bad input never reaches the server; a taken nickname is explained.
+fresh();glUser={profile:null};reset();profileForm(true)
+$('#pfName').value='1234567';$('#pfNum').value='7';await click('가입하기');assert.equal(requests.length,0);assert.match($('#err').textContent,/닉네임/)
+$('#pfName').value='고척히어로';$('#pfNum').value='123';await click('가입하기');assert.equal(requests.length,0);assert.match($('#err').textContent,/등번호/)
+$('#pfNum').value='12';script=[[409,{}]];await click('가입하기');await nap(20);assert.match($('#err').textContent,/이미 사용 중/)
+// 6. Logout leaves GL alone; leaving the service deletes the profile after a confirmation.
+fresh();glUser={profile:{nickname:'고척히어로',number:7,team:'blue'}};reset();script=[[200,{}]];profileForm(false)
+assert(labels().includes('탈퇴하기'));assert.equal($('#pfName').value,'고척히어로')
+click('탈퇴하기');assert.equal(requests.length,0,'asks first');assert(labels().includes('취소'))
+await click('탈퇴하기');await nap(20);assert.equal(requests[0],'/api/profile/delete');assert.equal(glUser,null)
+fresh();glUser={profile:{nickname:'a',number:1,team:'red'}};reset();script=[[200,{}]];logoutMulti();assert.equal(requests[0],'/api/logout');assert.equal(glUser,null);assert.equal(location.href,'https://btour.officialgl.com/')
+// 7. A login that expires while playing shows the button again and does not redirect.
 location.href='https://btour.officialgl.com/';expireLogin()
 assert.equal(glUser,null);assert.equal(location.href,'https://btour.officialgl.com/');assert(labels().includes('GL Account로 로그인'))
-// 6. Solo play keeps its own login and never asks GL Account.
+// 8. Solo play keeps its own login and never asks GL Account.
 requests=[];fresh();loginSolo();assert.equal(requests.length,0)
+// 9. Uniforms follow the team colour, on other players and on the local avatar.
+{
+ const hexOf=m=>m.children[0].material.color.getHexString()
+ const state=list=>({t:'s',rev:5,phase:'ready',event:[],calls:[],slot:0,players:list,serverTime:1,changed:1,hr:false,online:true,host:true})
+ glUser={profile:{nickname:'나',number:9,team:'green'}}
+ room={code:'TESTROOM',rev:-1,players:[],sock:{readyState:1,send(){},close(){}}}
+ applyRoom(room,state([{nickname:'나',number:9,team:'green',p:[0,0,51,0],t:1,b:0,active:true},{nickname:'상대',number:7,team:'orange',p:[1,0,40,0],t:5,b:0,active:true}]))
+ assert.equal(hexOf(rivals[1]),'e8761a');assert.equal(hexOf(player),'1f8a4c','local avatar wears the profile team')
+ assert.notEqual(rivals[1].children[11].material,player.children[11].material)
+ const before=rivals[1].children[11].material
+ applyRoom(room,state([{nickname:'나',number:9,team:'green',p:[0,0,51,0],t:2,b:0,active:true},{nickname:'상대',number:7,team:'orange',p:[1,0,41,0],t:25,b:0,active:true}]))
+ assert.equal(rivals[1].children[11].material,before,'uniform is not rebuilt on every update')
+ applyRoom(room,state([{nickname:'나',number:9,team:'green',p:[0,0,51,0],t:3,b:0,active:true},{nickname:'상대',number:8,team:'purple',p:[1,0,41,0],t:45,b:0,active:true}]))
+ assert.equal(hexOf(rivals[1]),'7b43b8');assert.notEqual(rivals[1].children[11].material,before)
+ leave(false);assert.notEqual(hexOf(player),'1f8a4c','leaving a room restores the saved character')
+ room=null;glUser=null
+}
 // 7. Base verdicts: each call is announced once, however many states carry the same call list.
 {
  calls.length=0;safeTime=0
  const state=list=>({t:'s',rev:5,phase:'race',event:[],calls:list,slot:0,players:[{p:[0,0,51,0],t:1,b:list.length,active:true}],serverTime:1,changed:1,hr:false,online:true,host:true})
- room={code:'TESTROOM',rev:-1,players:[],sock:{readyState:1,send(){}}}
+ room={code:'TESTROOM',rev:-1,players:[],sock:{readyState:1,send(){},close(){}}}
  applyRoom(room,state([[1,1,1]]));assert.equal(calls.length,0,'calls already on the board when joining are not replayed')
  const all=[[2,1,2],[3,1,3],[4,1,4]]
  for(let n=1;n<=3;n++){applyRoom(room,state([[1,1,1],...all.slice(0,n)]));applyRoom(room,state([[1,1,1],...all.slice(0,n)]))}
  assert.equal(calls.length,3,'one announcement per base');assert(new Set(calls).size===3)
  room=null
 }
-console.log('GL login screen: button only, no auto redirect, outage retry, lobby, expiry, solo untouched OK')
+console.log('login screens, sign-up, profile edit, leaving the service, logout, team uniforms OK')
 process.exit(0)
 }

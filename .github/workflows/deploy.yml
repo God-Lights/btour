@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       migrate:
-        description: Apply drizzle/0005_rooms.sql to D1 first (safe to repeat)
+        description: Apply drizzle/0005_rooms.sql and 0006_profiles.sql to D1 first (safe to repeat)
         type: boolean
         default: false
 
@@ -31,7 +31,9 @@ jobs:
               wrangler.example.toml > wrangler.toml
       - name: Apply lobby index migration
         if: inputs.migrate
-        run: npx wrangler@4 d1 execute "${{ vars.D1_DATABASE_NAME || 'btour-db' }}" --remote --file=drizzle/0005_rooms.sql
+        run: |
+          npx wrangler@4 d1 execute "${{ vars.D1_DATABASE_NAME || 'btour-db' }}" --remote --file=drizzle/0005_rooms.sql
+          npx wrangler@4 d1 execute "${{ vars.D1_DATABASE_NAME || 'btour-db' }}" --remote --file=drizzle/0006_profiles.sql
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '47daeee58708f5d0695f86b849a4ada5' }}
