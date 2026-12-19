@@ -3,8 +3,12 @@ name = "btour"
 main = "dist/server/index.js"
 compatibility_date = "2025-01-01"
 
-# Custom domain. The zone must be in the same Cloudflare account and the API token needs DNS/Zone edit.
-routes = [{ pattern = "btour.officialgl.com", custom_domain = true }]
+# Custom domains. gocheok.officialgl.com may already point at another Worker; deploying moves it here.
+# The zone must be in the same Cloudflare account and the API token needs DNS/Zone edit.
+routes = [
+  { pattern = "btour.officialgl.com", custom_domain = true },
+  { pattern = "gocheok.officialgl.com", custom_domain = true },
+]
 
 # Optional: comma-separated GL Account user ids that get admin=true from /api/me.
 # [vars]

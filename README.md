@@ -23,7 +23,7 @@ node tests/ping.mjs 300
 
 ## 멀티플레이 로그인 (GL Account)
 
-멀티플레이는 GL Account(account.officialgl.com) 로그인을 씁니다. 서비스 주소 `https://btour.officialgl.com`이 `*.officialgl.com`이라 `gl_session` 쿠키 방식입니다. Worker가 쿠키를 `POST /api/internal/verify-session`으로 검증하고(결과는 45초 캐시), 사용자 식별자는 `user.id`입니다. 로그인은 사용자가 버튼을 눌렀을 때만 시작합니다. Worker 시크릿 `GL_ACCOUNT_KEY`가 필요하고, GL 쪽에 서비스 등록과 `btour.officialgl.com` 허용이 필요합니다. 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
+멀티플레이는 GL Account(account.officialgl.com) 로그인을 씁니다. 서비스 주소 `https://btour.officialgl.com`(`https://gocheok.officialgl.com`도 같은 Worker로 연결)이 `*.officialgl.com`이라 `gl_session` 쿠키 방식입니다. Worker가 쿠키를 `POST /api/internal/verify-session`으로 검증하고(결과는 45초 캐시), 사용자 식별자는 `user.id`입니다. 로그인은 사용자가 버튼을 눌렀을 때만 시작합니다. Worker 시크릿 `GL_ACCOUNT_KEY`가 필요하고, GL 쪽에 서비스 등록과 `btour.officialgl.com` 허용이 필요합니다. 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
 
 ## CI와 배포
 
