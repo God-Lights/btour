@@ -201,6 +201,8 @@ const rails=[]
 for(let i=-9;i<9;i++){
  let a=i*step,b=a+step
  for(let r of [71.53,78.51]){
+ // The platform has its own railing; the stair rail would poke through its deck.
+ if(r<75&&cheerSector((i+36)%36))continue
  let h=tier(r<75?0:7,a+step/2),at=(t,y)=>[(r+offset(t))*sin(t),y,(r+offset(t))*cos(t)]
  for(let k=0;k<=6;k++){
  let t=a+.016+(step-.032)*k/6
@@ -334,7 +336,7 @@ function cheerNow(){
  if(!side||room||drill||challenge||state!=='play')return
  const now=performance.now()
  cheer.combo=now-cheer.last<1300?cheer.combo+1:1
- cheer.last=cheer.beat=now;cheer.until=now+5000;cheer.side=side
+ cheer.last=cheer.beat=now;cheer.until=now+5000;cheer.side=side;tutorialHit('cheer')
  stickMats[0].color.set(stickColors[side-1])
  tell(chants[side-1][cheer.combo%5]+'  ·  '+cheer.combo+'연속 응원',1)
 }
@@ -352,6 +354,62 @@ function cheerFrame(now){
   g.rotation.x=-.3-.35*kick
  })
 }
+// ---- Tutorial: a short guided run on the field. Each step completes by itself; it can always be skipped. ----
+const tut={on:false,i:0,x0:0,z0:0,yaw0:0,seen:false,ran:false,cheered:false,doneAt:0}
+const TUTORIAL_KEY='gocheokTutorial'
+const tutorialSeen=()=>{try{return localStorage.getItem(TUTORIAL_KEY)==='1'}catch{return true}}
+const tutorialMark=()=>{try{localStorage.setItem(TUTORIAL_KEY,'1')}catch{}}
+const TUT=[
+ {t:'이동',m:()=>mobile?'왼쪽 스틱으로 걸어 보세요. 끝까지 밀면 달려요.':'WASD로 걸어 보세요. Shift를 두 번 누르면 달리기가 고정돼요.',ok:()=>hypot(x-tut.x0,z-tut.z0)>4},
+ {t:'시점',m:()=>mobile?'오른쪽 화면을 드래그해서 둘러보세요.':'마우스를 움직여 둘러보세요. Alt를 누르는 동안은 커서를 쓸 수 있어요.',ok:()=>abs(yaw-tut.yaw0)>.7},
+ {t:'타석으로',m:()=>'미니맵을 보고 홈플레이트 옆의 흰색 타석으로 이동하세요.',ok:()=>inBox()},
+ {t:'타격',m:()=>(mobile?'배팅 버튼':'B 또는 좌클릭')+'으로 투구를 시작하고, 공이 날아오면 한 번 더 눌러 스윙하세요.',ok:()=>{if(flight==='pitch')tut.seen=true;return tut.seen&&flight!=='pitch'}},
+ {t:'진루',m:()=>'타구가 나가면 '+(mobile?'진루 버튼':'R')+'로 베이스를 향해 달리고, '+(mobile?'슬라이딩 버튼':'C')+'으로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
+ {t:'응원',m:()=>'1루나 3루 쪽 회색 응원단상 뒤 응원석으로 가서 '+(mobile?'응원하기 버튼':'C')+'을 눌러 보세요. 계단은 단상 뒤쪽에 있어요.',ok:()=>tut.cheered}
+]
+function tutorialShow(){
+ const card=$('#tutor')
+ if(!tut.on){card.hidden=true;return}
+ const done=tut.i>=TUT.length
+ card.hidden=false
+ $('#tutorStep').textContent=done?'완료':(tut.i+1)+' / '+TUT.length
+ $('#tutorTitle').textContent=done?'튜토리얼 끝!':TUT[tut.i].t
+ $('#tutorText').textContent=done?'자유롭게 즐기세요. 메인 화면의 튜토리얼에서 다시 볼 수 있어요.':TUT[tut.i].m()
+ $('#tutorNext').hidden=done
+ $('#tutorEnd').textContent=done?'닫기':'종료'
+}
+function tutorialStop(finished){
+ tut.on=false;$('#tutor').hidden=true
+ if(finished)tutorialMark()
+}
+function startTutorial(){
+ close()
+ start()
+ Object.assign(tut,{on:true,i:0,x0:x,z0:z,yaw0:yaw,seen:false,ran:false,cheered:false})
+ tutorialShow()
+}
+function enterField(){
+ if(tutorialSeen())return start()
+ popup('처음 오셨나요?','<p>이동, 타격, 주루, 응원을 직접 해 보면서 배우는 1분짜리 튜토리얼이 있어요.</p>')
+ button(article,'튜토리얼 시작',startTutorial,true)
+ button(article,'바로 입장',()=>{tutorialMark();close();start()})
+}
+function tutorialAdvance(){
+ tut.i++;tut.seen=false;tut.ran=false;tut.x0=x;tut.z0=z;tut.yaw0=yaw
+ tutorialShow()
+}
+function tutorialFrame(){
+ if(!tut.on)return
+ if(state==='menu'){tutorialStop(false);return}
+ if(tut.i>=TUT.length||state!=='play'||!modal.hidden)return
+ if(TUT[tut.i].ok())tutorialAdvance()
+}
+function tutorialHit(kind){if(tut.on&&tut.i===(kind==='cheer'?5:4)){kind==='cheer'?tut.cheered=true:tut.ran=true}}
+addEventListener('keydown',e=>{
+ if(!tut.on)return
+ if((e.code==='KeyR'||e.code==='KeyC')&&!cheerZone())tutorialHit('run')
+ if(e.code==='KeyN'&&modal.hidden){if(tut.i<TUT.length)tutorialAdvance();else tutorialStop(true)}
+})
 const player=new T.Group;scene.add(player)
 function part(c,x,y,z,w,h,d){let m=mesh(cube,c,x,y,z,player);m.scale.set(w,h,d);return m}
 part('white',0,1.09,0,.52,.64,.31);part(wine,0,.8,0,.51,.08,.32);part('#d99c76',0,1.58,0,.33,.35,.34);part(wine,0,1.78,0,.38,.16,.4);part(wine,0,1.72,-.21,.35,.035,.26)
@@ -1619,15 +1677,16 @@ icons.splice(1,0,'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 8a3 3 0 1 1-6 0 3 3 0 0 1
 icons.splice(2,0,'M12 2 22 12 12 22 2 12Z M8 12l4 4 4-4 M12 7v9')
 icons.splice(1,0,'M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M7 21H17')
 icons.splice(4,0,'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 11L11 14L16 9')
-;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[start,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
+;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[enterField,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
 const soloBtn=$('nav').children[1]
 soloBtn.hidden=true
 function applyAdmin(me){soloBtn.hidden=!me?.admin;badges(mainNav)}
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H15L12 11L15 14H9"/></svg>3이닝 경기',miniMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
+button($('nav'),'<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5ZM6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/></svg>튜토리얼',startTutorial)
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
-$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
+$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#tutorNext').onclick=tutorialAdvance;$('#tutorEnd').onclick=()=>tutorialStop(true);$('#advance').addEventListener('click',()=>tutorialHit('run'));$('#slide').addEventListener('click',()=>tutorialHit('run'));$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
 $('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
 $('#photo').onclick=()=>{if(room)return lobby();mode('photo')};$('#back').onclick=()=>mode('play')
 $('#snap').onclick=()=>{renderer.render(scene,cam);let a=document.createElement('a');a.download='Gocheok.png';a.href=renderer.domElement.toDataURL();a.click()}
@@ -2531,7 +2590,7 @@ function loop(t){requestAnimationFrame(loop);
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
-cheerFrame(performance.now());radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
+cheerFrame(performance.now());tutorialFrame();radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
 if(t-mark>700){
  if(cfg.adaptive&&!cfg.eco&&state==='play'&&!document.hidden){
   const fps=frames*1000/(t-mark)
