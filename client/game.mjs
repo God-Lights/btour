@@ -40,7 +40,7 @@ function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill
 c.fillStyle='#a2492f';c.fillRect(-80,-80,160,160)
 c.beginPath();for(let i=0;i<=360;i++){let a=i*PI/180,r=66+offset(a);c.lineTo(r*sin(a),r*cos(a))}c.closePath();c.fillStyle='#4f8b43';c.fill()
 c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}
-for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('키움 히어로즈',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
+for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('GodLights',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
 c.restore()
 let clay='#c8703d'
 c.beginPath();c.moveTo(-2,53);c.lineTo(-22,33);c.arc(0,32.6,27,-2.98,-.16);c.lineTo(22,33);c.lineTo(2,53);c.closePath();c.fillStyle=clay;c.fill()
@@ -57,8 +57,8 @@ for(let [x,z] of [[0,51],[19.4,31.6],[-19.4,31.6],[0,12.2]])box('white',x,.05,z,
 const light='#ffffff',steel='#535866',dark='#20212e',wine='#861538',stone='#777886'
 materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
-let ribbon=sign('KIWOOM    •    HEROES',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
-const wallAds=[ad,sign('KIWOOM HEROES','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('HEROES','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
+let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
+const wallAds=[ad,sign('GodLights','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('GodLights','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
 function panel(m,r,y,a,w,h){let R=r+offset(a);mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a)).rotation.y=face(a,r)+PI}
 function height(r){return 68-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
@@ -184,7 +184,7 @@ let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
 for(let j=0;j<6;j++)ring(stone,85.8+j*.5,tier(13,a)+.25*j,2.5,1+j*.5,.54,a)
 }
 // Cheering platforms: the grey deck in front of the cheering blocks, with a LED fascia and speakers.
-const stageBoards=[sign('KIWOOM HEROES  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
+const stageBoards=[sign('GodLights  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
 for(const [n,a0] of [[0,6*step],[1,27*step]]){
  for(let k=0;k<18;k++){
   const t=a0+(k+.5)*step/6,w=73*step/6+.06
@@ -249,7 +249,7 @@ function mountBoard(material,a,r,y,w,h,depth){
   boards.push({decal,w,h})
 }
 let scoreboard=texture(1536,600,c=>{
-c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('HEROES',768,240);c.font='bold 54px monospace';['TEAM   1 2 3 4 5 6 7 8 9   R H E','AWAY   0 0 0 0 0 0 0 0 0   0 4 1','HOME   1 0 0 2 0 1 0 0 X   4 9 0'].forEach((t,i)=>{c.fillStyle=i?'white':'#ffcc57';c.fillText(t,768,400+80*i)})})
+c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240);c.font='bold 54px monospace';['TEAM   1 2 3 4 5 6 7 8 9   R H E','AWAY   0 0 0 0 0 0 0 0 0   0 4 1','HOME   1 0 0 2 0 1 0 0 X   4 9 0'].forEach((t,i)=>{c.fillStyle=i?'white':'#ffcc57';c.fillText(t,768,400+80*i)})})
 let brand=sign('서울특별시   GOCHEOK SKY DOME','#153451','white',1536,140)
 let distance=sign('122 m','#0b3039','#ffe275',400,144)
 panel(distance,69.45,2,PI,4,1.45)
@@ -262,9 +262,9 @@ mountBoard(counts,0,85.94,13.7,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
 let wing=texture(960,580,c=>{
 let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
-c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO KIWOOM HEROES',480,48);c.font='italic 900 159px Arial';c.fillText('Heroes',480,280)
-c.font='bold 49px sans-serif';c.fillText('서울의 영웅들, 키움 히어로즈',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)})
-let banners=sign('KIWOOM','#f9fafc',wine,420,128)
+c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
+c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)})
+let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.09*s
 mountBoard(wing,a,84,18,34,21,1)
@@ -287,7 +287,7 @@ const dugoutWall=texture(1920,192,c=>{
  for(let i=0;i<30;i++)for(let j=0;j<3;j++){
   const red=(i+j)%2===0
   c.fillStyle=red?'#c4202f':'#f1efe9';c.fillRect(i*64,j*64,64,64)
-  c.fillStyle=red?'#ffffff':'#c4202f';c.font='italic 900 14px Arial';c.textAlign='center';c.fillText('HEROES',i*64+32,j*64+37)
+  c.fillStyle=red?'#ffffff':'#c4202f';c.font='italic 900 11px Arial';c.textAlign='center';c.fillText('GodLights',i*64+32,j*64+36)
  }
 })
 for(let s of [-1,1]){
@@ -358,7 +358,7 @@ const stickArms=[-1,1].map(sg=>{
  mesh(new T.CylinderGeometry(.03,.03,.2,8),'#1d1f27',0,-.08,0,g)
  return g
 })
-const chants=[['히어로즈!','파이팅!','키움 파이팅!','영웅들 파이팅!','히어로즈 승리!'],['파이팅!','가자!','힘내라!','화이팅!','이겨라!']]
+const chants=[['GodLights!','파이팅!','GodLights 파이팅!','영웅들 파이팅!','GodLights 승리!'],['파이팅!','가자!','힘내라!','화이팅!','이겨라!']]
 // 1: first-base side (home cheering), 2: third-base side (away cheering), 0: not a cheering spot
 function cheerZone(){
  const a=atan2(x,z),r=hypot(x,z)-offset(a)
@@ -2181,7 +2181,7 @@ function replayHit(){
 const pitchLength=kind=>[1.08,1.28,.92][kind]||1.08
 
 function miniMenu(){
- popup('3이닝 경기','<div class="record">원정 AI　vs　홈 HEROES</div><p>초에는 수비, 말에는 타격합니다. 3아웃이면 공수 교대, 3회 동점은 무승부입니다.</p><p class="note">땅볼은 F 포구 후 F로 1루 송구하세요. 1루 주자가 있으면 2로 병살을 시도할 수 있어요. 뜬공은 잡으면 아웃입니다. 타격은 좌클릭 또는 B, 주자는 안타 종류에 따라 자동 진루합니다.</p>')
+ popup('3이닝 경기','<div class="record">원정 AI　vs　홈 GodLights</div><p>초에는 수비, 말에는 타격합니다. 3아웃이면 공수 교대, 3회 동점은 무승부입니다.</p><p class="note">땅볼은 F 포구 후 F로 1루 송구하세요. 1루 주자가 있으면 2로 병살을 시도할 수 있어요. 뜬공은 잡으면 아웃입니다. 타격은 좌클릭 또는 B, 주자는 안타 종류에 따라 자동 진루합니다.</p>')
  button(article,'플레이볼',()=>beginChallenge('경기'),true)
  button(article,'뒤로',close)
 }
@@ -2225,7 +2225,7 @@ function finishMatch(m){
  historyStats.games++;if(m.runs[1]>m.runs[0])historyStats.wins++;saveStats()
  endChallenge()
  const [a,h]=m.runs
- popup('경기 종료','<div class="record"><small>FINAL　·　3 INNINGS</small><h3>AI '+a+'　:　'+h+' HEROES</h3>'+(a===h?'무승부':h>a?'승리':'패배')+'</div>')
+ popup('경기 종료','<div class="record"><small>FINAL　·　3 INNINGS</small><h3>AI '+a+'　:　'+h+' GodLights</h3>'+(a===h?'무승부':h>a?'승리':'패배')+'</div>')
  button(article,'재경기',()=>beginChallenge('경기'),true);button(article,'메인 화면',close)
 }
 function setMission(c){
