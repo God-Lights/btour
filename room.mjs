@@ -61,13 +61,15 @@ export class Room{
   }else if(info.op==='join'){
    if(!g)return deny(4404,'room')
    if(!g.users[info.key]){
-    if(g.ids.length>=6||!this.hostLive(now))return deny(4404,'room')
+    if(!this.hostLive(now))return deny(4404,'room')
     const twin=g.ids.find(k=>g.users[k].owner===info.owner)
     if(twin){
      // A live duplicate is refused. A dead one (refreshed tab) is replaced.
      if(this.connected(twin)||twin===g.host)return deny(4409,'duplicate')
      this.remove(twin,now)
     }
+    // Only the pitcher and the batter take part. Everyone else watches from the stands.
+    if(g.ids.length>=2)return deny(4404,'full')
     g.users[info.key]={t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner};g.ids.push(info.key)
     if(g.ids.length===2&&g.phase!=='race')this.reset(now)
    }
@@ -124,7 +126,7 @@ export class Room{
  }
  pose(key,p,now){
   const g=this.g,i=g.ids.indexOf(key)
-  if(i<0||!poseOK(p))return
+  if(i<0||i>1||!poseOK(p))return
   const last=this.pos.get(key)
   if(last&&now-last.t<12)return
   this.pos.set(key,{p,t:now})
@@ -142,6 +144,7 @@ export class Room{
   const u=users[key]
   if(!u)return this.ack(ws,m.id)
   const host=key===g.host,i=ids.indexOf(key),p=g.phase
+  if(i>1&&op!=='leave')return this.ack(ws,m.id)
   const online=ids.length>1&&ids.slice(0,2).every(k=>k===key||this.connected(k))
   if(op==='leave'){
    if(host)return this.destroy(4410,'closed')
@@ -165,7 +168,7 @@ export class Room{
      g.hrAt=t?now+Math.round(t*1000):0
     }
     else if(i===1&&p==='pitch'&&op==='miss')this.phase('miss',[...g.event.slice(0,6),+!!event[0]],now)
-    else if(i!==1&&p==='hit'&&op==='out'&&!g.hrAt)this.phase('out',[],now)
+    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt)this.phase('out',[],now)
     else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type))this.phase('end',[],now)
     else if(op==='base'&&(p==='race'||p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type))&&u.b<4&&event[0]===u.b+1){
      const [X,Z]=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]][u.b]

@@ -1149,7 +1149,7 @@ function netClosed(r,e,opened){
  clearInterval(r.pinger);clearInterval(r.streamer)
  if(e.code===4401){leave(false);return expireLogin()}
  if(e.code===4409){leave(false);popup('이미 참가한 방','같은 계정으로 이 방에 접속 중이에요.');button(article,'로비로',showRooms);return}
- if(e.code===4404||e.code===4410||e.code===4400){leave(false);popup('방에 연결할 수 없어요','<p>방 번호와 빈자리를 확인해 주세요.</p>');button(article,'돌아가기',lobby);return}
+ if(e.code===4404||e.code===4410||e.code===4400){leave(false);popup('방에 연결할 수 없어요','<p>방 번호를 확인해 주세요. 투수와 타자 두 자리만 들어갈 수 있고, 그 외에는 방 목록에서 관전으로 입장해요.</p>');button(article,'돌아가기',lobby);return}
  r.error=true;r.failures=(r.failures||0)+1
  if(!opened){
   // Browsers hide the HTTP status of a failed upgrade, so ask the lobby API whether the login is still valid.
