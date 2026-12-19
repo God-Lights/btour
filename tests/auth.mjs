@@ -12,8 +12,8 @@ globalThis.fetch=async(url,init)=>{
  const user=users[body.code||body.token]
  return user?Response.json({user}):new Response('{}',{status:401})
 }
-const forwarded=[]
-const env={DB:db,GL_ACCOUNT_KEY:'test-service-key',ADMIN_USER_IDS:users.codeC.id,ROOMS:{idFromName:n=>n,get:(id,opts)=>({fetch:async(url,init)=>{forwarded.push({id,opts,headers:Object.fromEntries(new Headers(init.headers))});return new Response('stub',{status:200})}})}}
+const forwarded=[],visits=[]
+const env={DB:db,GL_ACCOUNT_KEY:'test-service-key',ADMIN_USER_IDS:users.codeC.id,STATS:{idFromName:n=>n,get:(id,opts)=>({fetch:async(url,init)=>{visits.push({id,opts,body:init.body});return Response.json({online:3,today:12})}})},ROOMS:{idFromName:n=>n,get:(id,opts)=>({fetch:async(url,init)=>{forwarded.push({id,opts,headers:Object.fromEntries(new Headers(init.headers))});return new Response('stub',{status:200})}})}}
 const w=(await import(process.cwd()+'/dist/server/index.js')).default
 let now=1e9;Date.now=()=>now
 const ORIGIN='https://btour.officialgl.com'
@@ -121,6 +121,15 @@ assert.equal((await call('/api/me',as(a))).status,401)
 assert.equal((await call('/api/me',as(b))).status,200,'other users unaffected')
 assert.equal((await save(await login({query:'&code=codeA',cookies:{}}),{nickname:'고척히어로',number:7,team:'blue'})).status,200,'the nickname is free again')
 now+=3*86400000+1;assert.equal((await call('/api/me',as(b))).status,401,'sessions expire after three days')
+
+// --- visitor counter: anonymous, same-origin, no login
+res=await call('/api/visit',{method:'POST',body:{id:'a'.repeat(32)}})
+assert.deepEqual(await json(res),[200,{online:3,today:12}]);assert.equal(visits[0].id,'global');assert.equal(visits[0].opts.locationHint,'apac')
+assert.equal((await call('/api/visit',{method:'POST',body:{id:'a'.repeat(32)},origin:null})).status,403)
+assert.equal((await call('/api/visit',{method:'POST',body:{id:'a'.repeat(32)},origin:'https://evil.example'})).status,403)
+assert.equal((await call('/api/visit')).status,405)
+assert.equal((await call('/api/visit',{method:'POST',body:{id:'a'.repeat(32)},e:{...env,STATS:undefined}})).status,503)
+assert.equal(visits.length,1,'rejected requests never reach the counter')
 
 // --- solo play and removed endpoints
 assert.equal((await call('/api/solo',{method:'POST',body:{key:'1'.repeat(64),nickname:'선수1',op:'login'},origin:null})).status,200)

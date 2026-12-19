@@ -54,6 +54,13 @@ export default {async fetch(req,env){
   const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
   return reply({nickname:s.profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
  }
+ if(url.pathname==='/api/visit'){
+  // Anonymous heartbeat from every open page; no login needed.
+  if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
+  if(!env.STATS)return reply({},503)
+  const res=await env.STATS.get(env.STATS.idFromName('global'),{locationHint:'apac'}).fetch('https://stats/visit',{method:'POST',body:await req.text()})
+  return reply(await res.json().catch(()=>({})),res.status)
+ }
  if(['/api/profile','/api/profile/delete','/api/logout'].includes(url.pathname)){
   if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
   const s=await session(req,env)

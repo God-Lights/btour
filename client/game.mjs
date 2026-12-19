@@ -1076,7 +1076,7 @@ async function listRooms(){
   let {rooms}=await res.json()
   if(controller!==roomFetch)return
   $('#roomCount').textContent='공개 방  '+rooms.length
-  $('#listState').textContent='5초마다 갱신 · 방당 최대 6명'
+  $('#listState').textContent=(crowdText()?crowdText()+' · ':'')+'5초마다 갱신 · 방당 최대 6명'
   let key=JSON.stringify(rooms)
   if(list.dataset.snapshot===key)return
   list.dataset.snapshot=key
@@ -2599,6 +2599,24 @@ if(mitt.visible)dot3(mitt.position,.17,'#ac592b')
 if(ball.visible){dot3(bp,.123,'#a73138');dot3(bp,.102,'#fffadc')}
 }}
 }
+// Anonymous visitor counter. The id is random, lives in this browser only and is not tied to any account.
+const visitorId=(()=>{try{return localStorage.gocheokVisitor||=crypto.randomUUID().replaceAll('-','')}catch{return crypto.randomUUID().replaceAll('-','')}})()
+let crowd=null
+const crowdText=()=>crowd?'현재 '+crowd.online.toLocaleString('ko-KR')+'명 접속 · 오늘 '+crowd.today.toLocaleString('ko-KR')+'명':''
+async function reportVisit(){
+ if(document.hidden)return
+ try{
+  const res=await fetch('/api/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:visitorId}),signal:AbortSignal.timeout(6000)})
+  if(!res.ok)return
+  const d=await res.json()
+  if(!Number.isInteger(d.online)||!Number.isInteger(d.today))return
+  crowd=d
+  $('#onlineNow').textContent=d.online.toLocaleString('ko-KR');$('#todayCount').textContent=d.today.toLocaleString('ko-KR');$('#presence').hidden=false
+ }catch{}
+}
+setInterval(reportVisit,45000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reportVisit()})
+reportVisit()
 // Back from GL Account. The login result is shown only because the user pressed the login button.
 {
  const result=typeof location!=='undefined'&&new URLSearchParams(location.search).get('login')
