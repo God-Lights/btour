@@ -55,7 +55,7 @@ export class Room{
    if(!g){
     const label=Array.from(info.title.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9 _!.-]/gu,'').trim()).slice(0,20).join('')
     this.g={code:info.code,title:label||'고척돔 '+info.code.slice(-4),listed:info.listed,host:info.key,ids:[info.key],
-     users:{[info.key]:{t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner}},phase:'ready',rev:0,event:[],calls:[],seq:0}
+     users:{[info.key]:{t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner}},phase:'ready',rev:0,event:[],calls:[],seq:0,count:[0,0]}
     if(this.env.DB)this.background(()=>this.env.DB.prepare('DELETE FROM rooms WHERE updated<?').bind(now-3600000).run())
    }else if(!g.users[info.key])return deny(4404,'taken')
   }else if(info.op==='join'){
@@ -94,13 +94,17 @@ export class Room{
    const second=g.users[g.ids[1]]
    if(second)second.b=g.rule.type==='double'?2:0
    g.calls=[];this.phase(g.rule.type,[],now);changed=true
+   // A foul is a strike until there are two.
+   if(g.rule.type==='foul'){const c=g.count||(g.count=[0,0]);if(c[1]<2)c[1]++}
   }
   return changed
  }
- phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data}
+ phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data;g.res=null}
  reset(now,p='ready'){
   const g=this.g
   this.phase(p,[],now);g.rule=null;g.hrAt=0;g.calls=[]
+  // The count carries over from pitch to pitch; any other reset starts a new at-bat.
+  if(p!=='pitch')g.count=[0,0]
   for(const u of Object.values(g.users))u.b=0
  }
  remove(k,now){
@@ -163,11 +167,17 @@ export class Room{
     else if(i===1&&p==='pitch'&&op==='hit'&&event.length===6&&inside(g.event)){
      this.phase('hit',event,now)
      const ruling=traceHit(event)
+     if(!['foul'].includes(ruling.type))g.count=[0,0]
      g.rule={type:ruling.type,due:now+ruling.time*1000}
      const t=['hr','roofHR'].includes(ruling.type)?ruling.time:0
      g.hrAt=t?now+Math.round(t*1000):0
     }
-    else if(i===1&&p==='pitch'&&op==='miss')this.phase('miss',[...g.event.slice(0,6),+!!event[0]],now)
+    else if(i===1&&p==='pitch'&&op==='miss'){
+     const swung=!!event[0],pitch=g.event,c=g.count||(g.count=[0,0])
+     this.phase('miss',[...pitch.slice(0,6),+swung],now)
+     if(swung||inside(pitch))c[1]++;else c[0]++
+     if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0]}
+    }
     else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt)this.phase('out',[],now)
     else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type))this.phase('end',[],now)
     else if(op==='base'&&(p==='race'||p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type))&&u.b<4&&event[0]===u.b+1){
@@ -187,7 +197,7 @@ export class Room{
  view(key,now){
   const g=this.g,{ids,users}=g,slot=key==null?-1:ids.indexOf(key)
   return {
-   t:'s',rev:g.rev,phase:g.phase,event:g.event,calls:g.calls,ruling:g.rule?.type,title:g.title||'고척돔',listed:g.listed===true,
+   t:'s',rev:g.rev,phase:g.phase,event:g.event,calls:g.calls,ruling:g.rule?.type,count:g.count||[0,0],res:g.res||null,title:g.title||'고척돔',listed:g.listed===true,
    serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
    online:ids.length>1&&ids.slice(0,2).every(k=>this.connected(k)),
    players:ids.map(k=>{

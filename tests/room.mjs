@@ -59,6 +59,16 @@ act.n=0
  assert.equal(b.last('s').event.length,7)
  act(go,b,'hit',[0,1,51,0,5,-20])
  assert.equal(b.last('s').phase,'hit');assert.equal(a.last('s').phase,'hit')
+ // Ball and strike count: a taken pitch in the zone, a swing and a miss, then strike three; the count resets after the strikeout.
+ {
+  const {ctx,room,go}=await setup()
+  const a=connect(room,ctx,{id:1,op:'create'}),b=connect(room,ctx,{id:2})
+  for(let k=1;k<=3;k++){
+   act(go,a,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(go,b,'miss',[k%2])
+   const s=b.last('s');assert.equal(s.phase,'miss')
+   if(k<3){assert.deepEqual(s.count,[0,k]);assert.equal(s.res,null)}else{assert.equal(s.res,'K');assert.deepEqual(s.count,[0,0],'strikeout clears the count')}
+  }
+ }
  // Race: bases must be touched in order and near the bag.
  act(go,a,'reset')
  act(go,a,'race');assert.equal(a.last('s').phase,'race')

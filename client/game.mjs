@@ -248,18 +248,79 @@ function mountBoard(material,a,r,y,w,h,depth){
   decal.updateWorldMatrix(true,false)
   boards.push({decal,w,h})
 }
-let scoreboard=texture(1536,600,c=>{
-c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240);c.font='bold 54px monospace';['TEAM   1 2 3 4 5 6 7 8 9   R H E','AWAY   0 0 0 0 0 0 0 0 0   0 4 1','HOME   1 0 0 2 0 1 0 0 X   4 9 0'].forEach((t,i)=>{c.fillStyle=i?'white':'#ffcc57';c.fillText(t,768,400+80*i)})})
+// Boards repaint from the game state: the match line score, count and bases, the last hit, or the multiplayer room.
+let boardNow=()=>({mode:'idle'})
+const liveBoards=[]
+function live(w,h,draw){
+ const m=texture(w,h,c=>draw(c,boardNow()))
+ const g=m.map.image.getContext('2d')
+ liveBoards.push(()=>{draw(g,boardNow());m.map.needsUpdate=true})
+ return m
+}
+const scoreboard=live(1536,600,(c,b)=>{
+c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240)
+c.font='bold 54px monospace'
+const rows=b.mode==='multi'?[['MULTI   '+b.code,'#ffcc57'],['PIT   '+b.pit,'white'],['BAT   '+b.bat,'white']]:(()=>{
+ const m=b.m,n=m?m.inning:0
+ const total=t=>m?m.runs[t]:0
+ const part=t=>[0,1,2].map(k=>m&&(k<n-1||k===n-1&&(t===0||m.home))?m.line[k][t]:'-').join(' ')
+ return [['TEAM   1 2 3   R','#ffcc57'],['AWAY   '+part(0)+'   '+total(0),m&&!m.home?'#7dffb0':'white'],['HOME   '+part(1)+'   '+total(1),m&&m.home?'#7dffb0':'white']]})()
+rows.forEach(([t,col],i)=>{c.fillStyle=col;c.fillText(t,768,400+80*i,1400)})})
 let brand=sign('서울특별시   GOCHEOK SKY DOME','#153451','white',1536,140)
-let distance=sign('122 m','#0b3039','#ffe275',400,144)
+let distance=live(400,144,(c,b)=>{c.fillStyle='#0b3039';c.fillRect(0,0,400,144);c.fillStyle='#ffe275';c.font='italic 900 98px Arial';c.textAlign='center';c.fillText(b.hit?b.hit.m+' m':'- m',200,106,380)})
 panel(distance,69.45,2,PI,4,1.45)
-let counts=sign('B ● ● ○   S ● ○   O ● ○','#101923','#ffcc46',1024,126)
+let counts=live(1024,126,(c,b)=>{c.fillStyle='#101923';c.fillRect(0,0,1024,126);c.fillStyle='#ffcc46';c.font='italic 900 86px Arial';c.textAlign='center'
+ const m=b.m,dots=(n,v)=>Array.from({length:n},(_,k)=>k<v?'●':'○').join(' ')
+ if(b.mode==='multi')c.fillText('B '+dots(3,b.count[0])+'      S '+dots(2,b.count[1]),512,94,980)
+ else c.fillText('S '+dots(2,m?m.strikes:0)+'    O '+dots(2,m?m.outs:0)+'    '+[2,3,1].map(k=>m&&m.bags.includes(k)?'◆':'◇').join(' '),512,94,980)})
 for(let a of [PI]){
 mountBoard(scoreboard,a,97,24.3,25,9.7,1.5)
 panel(brand,96,30.2,a,25,2)
 }
-mountBoard(counts,0,85.94,13.7,12,1.5,.24)
+mountBoard(counts,0,85.94,15.6,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
+// Left outfield screen (seen from home), modelled on the real main video board: line-up, batter card, count, hit data, diamond and line score.
+const LINEUP=[['LF','강태양',.298],['CF','한바다',.308],['3B','오세찬',.355],['DH','유나래',.292],['RF','서지후',.275],['2B','문건우',.298],['1B','백도현',.284],['C','노승우',.307],['SS','홍가람',.308]]
+const bigScreen=live(1360,840,(c,b)=>{
+ const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},text=(t,x,y,size,col='white',align='left',weight='bold',w)=>{c.fillStyle=col;c.textAlign=align;c.font=weight+' '+size+'px Arial, sans-serif';c.fillText(t,x,y,w)}
+ box(0,0,1360,840,'#15151d');box(0,0,1360,70,'#0d0d12')
+ text('GOCHEOK',24,30,24,'#fff','left','900');text('SKY DOME',24,58,24,'#fff','left','900')
+ text('GodLights',700,52,44,'#ff6f95','center','italic 900')
+ text(b.clock||'--:--',1336,50,40,'#fff','right')
+ // line-up
+ box(20,90,360,40,'#c4224f');text('GodLights 타순',200,120,26,'#fff','center')
+ LINEUP.forEach(([pos,name,avg],i)=>{const y=134+i*46;box(20,y,360,42,i?'#262631':'#c4224f');text(i+1,36,y+31,26,'#fff','center');text(pos,84,y+31,24,'#ffb7ca','center');text(name,130,y+31,26,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),366,y+31,26,'#fff','right')})
+ box(20,552,360,36,'#8b1a3b');text('오늘의 기록',200,580,24,'#fff','center')
+ // batter card
+ const g=c.createLinearGradient(400,90,760,520);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');box(400,90,360,430,'#000');c.fillStyle=g;c.fillRect(400,90,360,430)
+ c.fillStyle='#ffffff30';c.beginPath();c.arc(580,290,70,0,tau);c.fill();c.beginPath();c.ellipse(580,470,130,110,0,PI,tau);c.fill()
+ text('No. '+(b.who?.num??'-'),416,128,32,'#fff');text(b.who?.name||'플레이어',416,172,48,'#fff','left','900',330)
+ box(400,520,360,34,'#0d0d12');text('타자',580,545,22,'#ffb7ca','center')
+ // count
+ const cnt=b.count||[0,0],outs=b.m?b.m.outs:0
+ const row=[['B',cnt[0],'#9be15d'],['S',cnt[1],'#ffd34d'],['O',outs,'#ff5a5a']]
+ row.forEach(([l,n,col],i)=>{const y=90+i*108;box(780,y,200,98,'#262631');text(l,810,y+66,48,'#fff','center');text(n,900,y+74,76,col,'center','900')})
+ // hit data
+ box(780,420,200,134,'#262631');text('타구속도',880,452,22,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',880,492,38,'#fff','center');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',880,534,24,'#fff','center')
+ // diamond
+ box(1000,90,340,464,'#1d1d27')
+ const cx=1170,cy=360,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
+ c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.stroke()
+ for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],14,0,tau);c.fill()}
+ c.fillStyle='#fff';c.fillRect(cx-12,cy+d-12,24,24)
+ for(const [l,x,y] of [['CF',cx,130],['LF',1050,190],['RF',1290,190],['SS',1105,250],['2B',1235,250],['3B',1050,380],['1B',1295,380],['P',cx,372],['C',cx,cy+d+50]])text(l,x,y,24,'#bbbec9','center')
+ text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),1170,530,26,'#fff','center')
+ // line score
+ box(20,610,1320,40,'#262631')
+ const L=b.m?.line||[]
+ const cols=[...Array(9).keys()],x0=360,cw=82
+ text('TEAM',36,640,24,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,640,24,'#ffb7ca','center'));text('R',x0+9*cw+50,640,24,'#ffb7ca','center')
+ ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=654+i*50;box(20,y,1320,46,i?'#c4224f':'#262631');text(nm,36,y+34,28,'#fff')
+  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+34,28,'#fff','center')})
+  text(b.m?b.m.runs[t]:'0',x0+9*cw+50,y+34,32,'#ffd34d','center')})
+ // ad band
+ box(0,770,1360,70,'#5fc3dc');text('GodLights  ·  GOCHEOK SKY DOME',680,822,40,'#10294d','center','900')
+})
 let wing=texture(960,580,c=>{
 let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
 c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
@@ -267,7 +328,7 @@ c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,39
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.09*s
-mountBoard(wing,a,84,18,34,21,1)
+mountBoard(s<0?bigScreen:wing,a,84,18,34,21,1)
 for(let j=0;j<3;j++){
 let t=s*(1.66+j*.06)
 ring(j%2?wine:'#e6e6df',87,21,4.8,17,.35,t)
@@ -331,7 +392,7 @@ ring('#ffbc14',69,7,.22,14,.22,s*1.835)
 for(let i=0;i<36;i++){
 let a=i*step+.085;if(gap(a)||blind(a))continue
 ring('#384050',87,tier(13,a)+.6,11,1.4,.4,a)
-if(i%12===0){ring(wine,87,tier(13,a)+1.38,10,2.7,1.1,a);panel(sign(i%2?'SNACK BAR':'TEAM STORE',wine,'white',512,66),86.36,tier(13,a)+1.62,a,9,1.2)}
+if(i%12===0&&i!==0){ring(wine,87,tier(13,a)+1.38,10,2.7,1.1,a);panel(sign(i%2?'SNACK BAR':'TEAM STORE',wine,'white',512,66),86.36,tier(13,a)+1.62,a,9,1.2)}
 }
 // Split large seat and truss batches so Three can cull unseen sectors.
 for(const c in batches){
@@ -1086,7 +1147,7 @@ function applyRoom(r,d){
  }else if(['double','foul'].includes(d.phase)){deadBall(d.phase)
  }else if(['end','miss','out','raceEnd'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false
-  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({raceEnd:'레이스 종료',end:baseNo===4?'득점!':'주루 종료',miss:inside(delivery)||d.event[6]?'스트라이크!':'볼!',out:'캐치 아웃!'}[d.phase],2)
+  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({raceEnd:'레이스 종료',end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'캐치 아웃!'}[d.phase],2)
  }
 }
 // ---- WebSocket transport: one socket per room, server pushes state and positions ----
@@ -2207,7 +2268,7 @@ function scorePlay(c,msg,points){
  }else{
   m.bags=[...m.bags,0].map(v=>v+steps).filter(v=>{
    if(v<4)return true
-   m.runs[+m.home]++;return false
+   m.runs[+m.home]++;m.line[m.inning-1][+m.home]++;return false
   })
  }
  if(m.inning===3&&m.home&&m.runs[1]>m.runs[0])m.over=true
@@ -2277,12 +2338,27 @@ function missionStep(c,dt,done){
  if(c.remaining<=.9)done(c.title+' 성공! +100',1)
  else if(left>=c.limit)done('태그 아웃')
 }
-let sprint=false,lastShift=-1000,trackBall=false,landing=null
+let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey=''
+boardNow=()=>{
+ const s=room||watching,m=challenge?.match
+ const clock=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'})
+ if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo,clock,who:{name:nm(1),num:s.players[1]?.number}}}
+ return{mode:m?'match':'idle',m,hit:hitInfo,clock,who:{name:cfg.name||'플레이어',num:cfg.num}}
+}
+function refreshBoards(t){
+ if(t-boardAt<400)return
+ boardAt=t
+ const b=boardNow(),m=b.m
+ const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')+(b.clock||'')+(b.who?.name||'')+(b.who?.num??'')
+ if(key===boardKey)return
+ boardKey=key;liveBoards.forEach(f=>f())
+}
 function measureHit(){
  const h=hypot(vel.x,vel.z),t=(vel.y+Math.sqrt(vel.y**2+19.62*max(0,bp.y)))/9.81
  landing=[bp.x+t*vel.x,bp.z+t*vel.z]
  const report=round(vel.length()*3.6)+' km/h　'+round(atan2(vel.y,h)*180/PI)+'°　예상 '+round(h*t)+' m'
  latestHit={report,v:vel.toArray(),duration:min(t,120/max(h,1))}
+ hitInfo={kmh:round(vel.length()*3.6),deg:round(atan2(vel.y,h)*180/PI),m:round(h*t)}
  historyStats.top=max(historyStats.top,round(vel.length()*3.6));saveStats()
  $('#metrics').textContent=report
  $('#metrics').hidden=false
@@ -2319,7 +2395,7 @@ function fieldMenu(){
 }
 function beginChallenge(kind,ticket){
  start()
- challenge={kind,ticket,combo:kind==='종합',match:kind==='경기'?{inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
+ challenge={kind,ticket,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
  hud.className=challenge.bat?'training batting':'training fielding'
  nextBall()
 }
@@ -2624,7 +2700,7 @@ hud.addEventListener('touchend',e=>{
  }
 },{passive:false})
 let last=0,frames=0,mark=0
-function loop(t){requestAnimationFrame(loop);
+function loop(t){requestAnimationFrame(loop);refreshBoards(t)
  if(beatStart!==null&&taps.length&&performance.now()-taps[taps.length-1]>1800)selectAim(choice)
  if(t>bannerUntil)$('#callout').hidden=true
  if(t-last<(mobile||cfg.eco?32:15))return
