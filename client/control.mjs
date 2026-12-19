@@ -85,6 +85,13 @@ export function combinedHit(ms){
  const d=Math.abs(ms)
  return d<=16?100:d<=30?90:d<=56?75:d<=105?60:d<=155?10:0
 }
+// The 3-inning game is tighter than the practice modes: only well-timed swings become hits, homers are rare, and
+// poor contact is an out, so a half-inning no longer ends with the bases full of runners every time.
+export function matchHit(ms){
+ if(ms===null)return 0
+ const d=Math.abs(ms)
+ return d<=9?100:d<=22?75:d<=42?60:d<=75?10:0
+}
 export function totalParts(swings){
  return [swings.slice(0,5).reduce((s,v)=>s+combinedHit(v),0),100*swings.slice(5,8).filter(Boolean).length,100*swings.slice(8).filter(Boolean).length]
 }

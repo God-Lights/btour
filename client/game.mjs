@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -327,7 +327,7 @@ c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='ce
 c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)})
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
-let a=2.09*s
+let a=2.17*s
 mountBoard(s<0?bigScreen:wing,a,84,18,34,21,1)
 for(let j=0;j<3;j++){
 let t=s*(1.66+j*.06)
@@ -376,7 +376,7 @@ for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c
 ring('#14264a',62.4,1.05,20.4,.2,.14,a)
 for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
 for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
-ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.41,2.8,a,15,.48)
+ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.25,2.8,a,15,.48)
 // turf lane with a net at the end of the dugout
 const t=a+s*.215
 ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
@@ -2492,7 +2492,7 @@ function trainingStep(dt){
  if(c.stage==='live'&&c.bat){
   bp.addScaledVector(vel,dt);bp.y-=4.905*dt*dt;vel.y-=9.81*dt
   if(c.t>=c.duration){
-   const pts=(c.combo||c.match?combinedHit:hitPoints)(c.swing)
+   const pts=(c.match?matchHit:c.combo?combinedHit:hitPoints)(c.swing)
    c.swings.push(c.swing)
    if(pts){
     flight='hit'
