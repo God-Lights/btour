@@ -36,6 +36,69 @@ async function player(req,env){
  const s=await session(req,env)
  return s===null?reply({},401):s.profile?s:reply({profile:false},403)
 }
+// ---- Clubs: a player founds a team, others join with its invite code, and the captain manages the roster ----
+const CLUB_MAX=15
+const INVITE_ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const inviteCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>INVITE_ALPHABET[x%INVITE_ALPHABET.length]).join('')
+const validClubName=n=>typeof n==='string'&&n===n.normalize().trim().replace(/\s+/g,' ')&&/^[가-힣A-Za-z0-9 ]{2,12}$/u.test(n)&&/[가-힣A-Za-z]/u.test(n)
+async function clubView(db,owner){
+ const mine=await db.prepare('SELECT c.id,c.name,c.color,c.owner,c.invite FROM club_members m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').bind(owner).first()
+ if(!mine)return {club:null}
+ const {results}=await db.prepare('SELECT m.user_id,p.nickname,p.number FROM club_members m LEFT JOIN profiles p ON p.user_id=m.user_id WHERE m.club_id=? ORDER BY m.joined,m.user_id').bind(mine.id).all()
+ return {club:{id:mine.id,name:mine.name,color:mine.color,captain:mine.owner===owner,invite:mine.invite,
+  members:results.map(r=>({nickname:r.nickname||'?',number:r.number??0,captain:r.user_id===mine.owner,me:r.user_id===owner}))}}
+}
+// Leaving hands the captaincy to the longest-standing member; the last one out closes the club.
+async function leaveClub(db,owner){
+ const mine=await db.prepare('SELECT club_id,(SELECT owner FROM clubs WHERE id=club_id) AS captain FROM club_members WHERE user_id=?').bind(owner).first()
+ if(!mine)return
+ await db.prepare('DELETE FROM club_members WHERE user_id=?').bind(owner).run()
+ const next=await db.prepare('SELECT user_id FROM club_members WHERE club_id=? ORDER BY joined,user_id LIMIT 1').bind(mine.club_id).first()
+ if(!next)await db.prepare('DELETE FROM clubs WHERE id=?').bind(mine.club_id).run()
+ else if(mine.captain===owner)await db.prepare('UPDATE clubs SET owner=? WHERE id=?').bind(next.user_id,mine.club_id).run()
+}
+async function clubAPI(req,env,url){
+ const s=await session(req,env)
+ if(s===null)return reply({},401)
+ if(!s.profile)return reply({profile:false},403)
+ const db=env.DB
+ if(req.method==='GET')return reply(await clubView(db,s.owner))
+ if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
+ const b=await req.json().catch(()=>null)
+ if(!b||typeof b!=='object')return reply({},400)
+ const now=Date.now(),mine=await db.prepare('SELECT m.club_id,c.owner FROM club_members m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').bind(s.owner).first()
+ if(b.op==='create'){
+  if(mine)return reply({why:'member'},409)
+  if(!validClubName(b.name)||!Object.hasOwn(TEAMS,b.color))return reply({},400)
+  const id=crypto.randomUUID()
+  try{
+   await db.prepare('INSERT INTO clubs(id,name,color,owner,invite,created) VALUES(?,?,?,?,?,?)').bind(id,b.name,b.color,s.owner,inviteCode(),now).run()
+  }catch(e){
+   return /UNIQUE/i.test(String(e?.message||e))?reply({why:'name'},409):reply({},500)
+  }
+  await db.prepare('INSERT INTO club_members(user_id,club_id,joined) VALUES(?,?,?)').bind(s.owner,id,now).run()
+ }else if(b.op==='join'){
+  if(mine)return reply({why:'member'},409)
+  if(typeof b.invite!=='string'||!/^[A-Z0-9]{8}$/.test(b.invite))return reply({},400)
+  const club=await db.prepare('SELECT id,(SELECT count(*) FROM club_members WHERE club_id=clubs.id) AS n FROM clubs WHERE invite=?').bind(b.invite).first()
+  if(!club)return reply({why:'invite'},404)
+  if(club.n>=CLUB_MAX)return reply({why:'full'},409)
+  await db.prepare('INSERT OR IGNORE INTO club_members(user_id,club_id,joined) VALUES(?,?,?)').bind(s.owner,club.id,now).run()
+ }else if(b.op==='leave'){
+  await leaveClub(db,s.owner)
+ }else if(b.op==='disband'){
+  if(!mine||mine.owner!==s.owner)return reply({},403)
+  await db.prepare('DELETE FROM club_members WHERE club_id=?').bind(mine.club_id).run()
+  await db.prepare('DELETE FROM clubs WHERE id=?').bind(mine.club_id).run()
+ }else if(b.op==='kick'){
+  if(!mine||mine.owner!==s.owner)return reply({},403)
+  if(typeof b.nickname!=='string')return reply({},400)
+  const t=await db.prepare('SELECT p.user_id FROM profiles p JOIN club_members m ON m.user_id=p.user_id WHERE m.club_id=? AND p.nickname=?').bind(mine.club_id,b.nickname).first()
+  if(!t||t.user_id===s.owner)return reply({},404)
+  await db.prepare('DELETE FROM club_members WHERE user_id=?').bind(t.user_id).run()
+ }else return reply({},400)
+ return reply(await clubView(db,s.owner))
+}
 export default {async fetch(req,env){
  const url=new URL(req.url)
  if(url.pathname==="/api/solo"){
@@ -59,6 +122,7 @@ export default {async fetch(req,env){
   const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
   return reply({nickname:s.profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
  }
+ if(url.pathname==='/api/club')return clubAPI(req,env,url)
  if(url.pathname==='/api/visit'){
   // Anonymous heartbeat from every open page; no login needed.
   if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
@@ -77,6 +141,7 @@ export default {async fetch(req,env){
   }
   if(url.pathname==='/api/profile/delete'){
    // Leaving the service removes the profile and every login. The GL Account itself is untouched.
+   await leaveClub(db,s.owner)
    await db.prepare('DELETE FROM profiles WHERE user_id=?').bind(s.owner).run()
    await db.prepare('DELETE FROM game_sessions WHERE owner=?').bind(s.owner).run()
    return reply({},200,{'Set-Cookie':setCookie(SESSION,'',0)})

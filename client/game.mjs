@@ -257,8 +257,18 @@ function live(w,h,draw){
  liveBoards.push(()=>{draw(g,boardNow());m.map.needsUpdate=true})
  return m
 }
+// Home run call-out for the video boards: exit velocity, launch angle and distance.
+function homerPanel(c,x,y,w,h,hr){
+ const g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#3a0a1c');g.addColorStop(.5,'#b01545');g.addColorStop(1,'#3a0a1c');c.fillStyle=g;c.fillRect(x,y,w,h)
+ c.textAlign='center';c.fillStyle='#ffd34d';c.font='italic 900 '+h*.3+'px Arial, sans-serif';c.fillText('HOME RUN',x+w/2,y+h*.36,w*.9)
+ const cols=[['타구 속도',hr.kmh,'km/h'],['발사 각도',hr.deg,'°'],['비거리',hr.m,'m']]
+ cols.forEach(([l,v,u],i)=>{const cx=x+w*(i*2+1)/6
+  c.fillStyle='#ffb7ca';c.font='bold '+h*.07+'px Arial, sans-serif';c.fillText(l,cx,y+h*.55)
+  c.fillStyle='#fff';c.font='900 '+h*.17+'px Arial, sans-serif';c.fillText(String(v),cx,y+h*.76,w*.3)
+  c.fillStyle='#ffd34d';c.font='bold '+h*.07+'px Arial, sans-serif';c.fillText(u,cx,y+h*.88)})
+}
 const scoreboard=live(1536,600,(c,b)=>{
-c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText('GodLights',768,240)
+c.fillStyle='#120e20';c.fillRect(0,0,1536,600);c.fillStyle='#910634';c.fillRect(0,0,1536,320);c.fillStyle='white';c.font='italic 900 220px Arial';c.textAlign='center';c.fillText(b.hr?'HOME RUN':'GodLights',768,240)
 c.font='bold 54px monospace'
 const rows=b.mode==='multi'?[['MULTI   '+b.code,'#ffcc57'],['PIT   '+b.pit,'white'],['BAT   '+b.bat,'white']]:(()=>{
  const m=b.m,n=m?m.inning:0
@@ -310,6 +320,7 @@ const bigScreen=live(1360,840,(c,b)=>{
  c.fillStyle='#fff';c.fillRect(cx-12,cy+d-12,24,24)
  for(const [l,x,y] of [['CF',cx,130],['LF',1050,190],['RF',1290,190],['SS',1105,250],['2B',1235,250],['3B',1050,380],['1B',1295,380],['P',cx,372],['C',cx,cy+d+50]])text(l,x,y,24,'#bbbec9','center')
  text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),1170,530,26,'#fff','center')
+ if(b.hr)homerPanel(c,20,90,1320,500,b.hr)
  // line score
  box(20,610,1320,40,'#262631')
  const L=b.m?.line||[]
@@ -321,10 +332,11 @@ const bigScreen=live(1360,840,(c,b)=>{
  // ad band
  box(0,770,1360,70,'#5fc3dc');text('GodLights  ·  GOCHEOK SKY DOME',680,822,40,'#10294d','center','900')
 })
-let wing=texture(960,580,c=>{
+let wing=live(960,580,(c,b)=>{
 let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
 c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
-c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)})
+c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)
+if(b.hr)homerPanel(c,0,68,960,384,b.hr)})
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.09*s
@@ -622,6 +634,7 @@ function judge(text){
 function readContact(){
  measureHit()
  ruling=traceHit([...bp.toArray(),...vel.toArray()])
+ if(['hr','roofHR'].includes(ruling.type)&&hitInfo)hrShow={...hitInfo,at:performance.now()}
  tagStart=null
 }
 function deadBall(type){
@@ -1786,6 +1799,7 @@ function applyAdmin(me){soloBtn.hidden=!me?.admin;badges(mainNav)}
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H15L12 11L15 14H9"/></svg>3이닝 경기',miniMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5ZM6 10.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/></svg>튜토리얼',startTutorial)
+button($('nav'),'<svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-8 0M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1M3 9.5a2.5 2.5 0 0 1 3-2.4M21 9.5a2.5 2.5 0 0 0-3-2.4"/></svg>팀',clubMenu)
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
 $('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#tutorNext').onclick=tutorialAdvance;$('#tutorEnd').onclick=()=>tutorialStop(true);$('#advance').addEventListener('click',()=>tutorialHit('run'));$('#slide').addEventListener('click',()=>tutorialHit('run'));$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
@@ -1846,7 +1860,7 @@ guide.addEventListener('close',()=>{reset();lockMouse()})
 $('#keysClose').onclick=openKeys
 $('#keysMenu').onclick=openKeys
 const mainNav=$('nav')
-const quickButtons=root=>Array.from(root.querySelectorAll('button')).filter(b=>!b.closest('[hidden],#aim,#roomList,#mpLogout,#mpProfile,#pfTeams'))
+const quickButtons=root=>Array.from(root.querySelectorAll('button')).filter(b=>!b.closest('[hidden],#aim,#roomList,#mpLogout,#mpProfile,#pfTeams,.clubList,#clColors'))
 function badges(root){
  if(root===article&&(modal.hidden||beatStart!==null))return
  quickButtons(root).forEach((b,i)=>{
@@ -2005,6 +2019,106 @@ async function checkLogin(){
   popup('연결 실패','계정 확인에 실패했어요. 잠시 후 다시 시도해 주세요.')
   button(article,'다시 시도',checkLogin,true);button(article,'뒤로',close)
  }
+}
+// ---- Teams: found a team, join with an invite code, manage the roster ----
+const CLUB_MAX=15
+async function clubCall(body){
+ const res=await fetch('/api/club',{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:undefined,body:body&&JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(8000)})
+ if(res.status===401){expireLogin();return null}
+ return {status:res.status,...await res.json().catch(()=>({}))}
+}
+async function clubMenu(){
+ const seq=++requestSeq
+ popup('팀','계정을 확인하는 중…')
+ try{
+  const me=await fetch('/api/me',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+  if(seq!==requestSeq||modal.hidden)return
+  if(me.status===401){glUser=null;applyAdmin(null);return glLogin()}
+  if(!me.ok)throw Error()
+  glUser=await me.json();applyAdmin(glUser)
+  if(!glUser.profile)return profileForm(true)
+  const d=await clubCall()
+  if(seq!==requestSeq||modal.hidden||!d)return
+  if(d.status!==200)throw Error()
+  clubShow(d)
+ }catch{
+  if(seq!==requestSeq||modal.hidden)return
+  popup('연결 실패','팀 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')
+  button(article,'다시 시도',clubMenu,true);button(article,'뒤로',close)
+ }
+}
+function clubShow(d){
+ const c=d.club
+ if(!c){
+  popup('팀','<p>소속된 팀이 없어요. 팀을 만들거나 초대 코드로 가입하세요.</p><p class="note">한 계정은 한 팀에만 속할 수 있어요. 팀은 최대 '+CLUB_MAX+'명까지예요.</p>')
+  button(article,'팀 창단',clubCreate,true);button(article,'초대 코드로 가입',clubJoin);button(article,'뒤로',close)
+  return
+ }
+ popup('팀','<div class="club"><i></i><b></b><small></small></div><div class="clubList"></div><p class="note">팀 대결은 준비 중이에요. 지금은 팀을 꾸리고 선수를 모을 수 있어요.</p><b id="err"></b>')
+ const head=article.querySelector('.club');head.firstChild.style.background=TEAMS[c.color]?.[1]||'#888';head.children[1].textContent=c.name;head.children[2].textContent=c.members.length+' / '+CLUB_MAX+'명'
+ const list=article.querySelector('.clubList')
+ for(const m of c.members){
+  const row=document.createElement('div'),label=document.createElement('span');row.className='row'
+  label.textContent='#'+m.number+'　'+m.nickname+(m.captain?'　주장':'')+(m.me?'　(나)':'')
+  row.append(label)
+  if(c.captain&&!m.me){
+   const kick=document.createElement('button');kick.type='button';kick.textContent='내보내기'
+   kick.onclick=()=>clubAct({op:'kick',nickname:m.nickname},kick)
+   row.append(kick)
+  }
+  list.append(row)
+ }
+ button(article,'초대 코드 '+c.invite+' 복사',async e=>{
+  try{await navigator.clipboard.writeText(c.invite);e.currentTarget.textContent='복사했어요'}catch{e.currentTarget.textContent='코드: '+c.invite}
+ },true)
+ button(article,'팀 나가기',()=>clubConfirm('팀 나가기',c.captain&&c.members.length>1?'주장이 가장 오래된 팀원에게 넘어가요.':'마지막 팀원이 나가면 팀이 사라져요.','팀 나가기',{op:'leave'},c))
+ if(c.captain)button(article,'팀 해체',()=>clubConfirm('팀 해체','팀과 명단이 모두 삭제되고 복구할 수 없어요.','팀 해체',{op:'disband'},c))
+ button(article,'닫기',close)
+}
+async function clubAct(body,btn){
+ if(btn)btn.disabled=true
+ try{
+  const d=await clubCall(body)
+  if(!d||modal.hidden)return
+  if(d.status===200)return clubShow(d)
+  const why={name:'이미 사용 중인 팀 이름이에요.',invite:'초대 코드를 찾지 못했어요.',full:'팀이 가득 찼어요.',member:'이미 팀에 속해 있어요.'}[d.why]||'처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  if(btn)btn.disabled=false
+  const err=$('#err');if(err)err.textContent=why
+ }catch{
+  if(modal.hidden)return
+  if(btn)btn.disabled=false
+  const err=$('#err');if(err)err.textContent='연결에 실패했어요. 잠시 후 다시 시도해 주세요.'
+ }
+}
+function clubConfirm(title,text,label,body,c){
+ popup(title,'<p></p>');article.querySelector('p').textContent=text
+ button(article,'취소',()=>clubShow({club:c}),true)
+ button(article,label,e=>clubAct(body,e.currentTarget))
+}
+function clubCreate(){
+ const pick={color:glUser?.profile?.team||'red'}
+ popup('팀 창단','<label>팀 이름<input id="clName" maxlength="12" autocomplete="off" placeholder="예) 고척 이글스"></label><b>팀 컬러</b><div id="clColors" class="swatches"></div><p class="note">이름은 한글·영문·숫자 2~12자이고 다른 팀과 겹칠 수 없어요. 창단하면 주장이 돼요.</p><b id="err"></b>')
+ const draw=()=>{for(const b of $('#clColors').children)b.setAttribute('aria-pressed',String(b.dataset.team===pick.color))}
+ for(const [id,[name,hex]] of Object.entries(TEAMS)){
+  const b=document.createElement('button');b.type='button';b.dataset.team=id;b.title=name;b.setAttribute('aria-label',name);b.style.background=hex
+  b.onclick=()=>{pick.color=id;draw()};$('#clColors').append(b)
+ }
+ draw()
+ button(article,'창단하기',e=>{
+  const name=$('#clName').value.normalize().trim().replace(/\s+/g,' ')
+  if(!/^[가-힣A-Za-z0-9 ]{2,12}$/u.test(name)||!/[가-힣A-Za-z]/u.test(name))return $('#err').textContent='팀 이름은 한글·영문을 포함한 2~12자(숫자와 공백 가능)로 입력하세요.'
+  clubAct({op:'create',name,color:pick.color},e.currentTarget)
+ },true)
+ button(article,'취소',clubMenu)
+}
+function clubJoin(){
+ popup('초대 코드로 가입','<label>초대 코드<input id="clCode" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="8자리"></label><b id="err"></b>')
+ button(article,'가입하기',e=>{
+  const invite=$('#clCode').value.trim().toUpperCase()
+  if(!/^[A-Z0-9]{8}$/.test(invite))return $('#err').textContent='초대 코드 8자리를 입력하세요.'
+  clubAct({op:'join',invite},e.currentTarget)
+ },true)
+ button(article,'취소',clubMenu)
 }
 function jerseyPreview(hex,number){
  const ink=lightOn(hex)?'#1b1b1f':'#ffffff'
@@ -2338,18 +2452,19 @@ function missionStep(c,dt,done){
  if(c.remaining<=.9)done(c.title+' 성공! +100',1)
  else if(left>=c.limit)done('태그 아웃')
 }
-let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey=''
+let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey='',hrShow=null
 boardNow=()=>{
  const s=room||watching,m=challenge?.match
  const clock=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'})
- if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo,clock,who:{name:nm(1),num:s.players[1]?.number}}}
- return{mode:m?'match':'idle',m,hit:hitInfo,clock,who:{name:cfg.name||'플레이어',num:cfg.num}}
+ const hr=hrShow&&performance.now()-hrShow.at<12000?hrShow:null
+ if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo,hr,clock,who:{name:nm(1),num:s.players[1]?.number}}}
+ return{mode:m?'match':'idle',m,hit:hitInfo,hr,clock,who:{name:cfg.name||'플레이어',num:cfg.num}}
 }
 function refreshBoards(t){
  if(t-boardAt<400)return
  boardAt=t
  const b=boardNow(),m=b.m
- const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')+(b.clock||'')+(b.who?.name||'')+(b.who?.num??'')
+ const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')+(b.clock||'')+(b.hr?'H'+b.hr.at:'')+(b.who?.name||'')+(b.who?.num??'')
  if(key===boardKey)return
  boardKey=key;liveBoards.forEach(f=>f())
 }
@@ -2501,6 +2616,7 @@ function trainingStep(dt){
     vel.set(-sin(angle)*speed,lift,-cos(angle)*speed)
     if(pts>10)historyStats.hits++;if(pts===100)historyStats.hr++
     measureHit()
+    if(pts===100&&hitInfo)hrShow={...hitInfo,at:performance.now()}
     done(({100:'홈런',90:'3루타',75:'2루타',60:c.combo||c.match?'안타':'장타',30:'안타',10:'범타'})[pts]+(c.match?'':' +'+pts),pts)
    }else done(c.combo?'삼진':c.swing===null?'루킹 스트라이크':c.swing<0?'너무 빨라요':'너무 늦어요')
   }

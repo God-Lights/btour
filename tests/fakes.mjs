@@ -5,7 +5,7 @@ import fs from 'node:fs'
 export function fakeDB(){
  const db=new DatabaseSync(':memory:')
  db.exec(fs.readFileSync('drizzle/0000_duels.sql','utf8'))
- for(const f of ['0001_scores','0002_combined','0003_display_names','0004_multiplayer','0005_rooms','0006_profiles'])db.exec(fs.readFileSync('drizzle/'+f+'.sql','utf8'))
+ for(const f of ['0001_scores','0002_combined','0003_display_names','0004_multiplayer','0005_rooms','0006_profiles','0007_clubs'])db.exec(fs.readFileSync('drizzle/'+f+'.sql','utf8'))
  return {raw:db,prepare:s=>({bind:(...a)=>{const p=db.prepare(s);return {first:()=>p.get(...a),all:()=>({results:p.all(...a)}),run:()=>({meta:p.run(...a)})}}})}
 }
 export class FakeSocket{
