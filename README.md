@@ -28,7 +28,7 @@ node tests/ping.mjs 300
 - **로그인**: 버튼을 눌러야만 시작합니다. GL에 이미 로그인되어 있어도 자동으로 로그인되지 않습니다. 버튼 → `/auth/login`(일회용 state 쿠키 발급) → GL → `/auth/callback`에서 state를 검사하고 GL에 한 번 확인한 뒤 `btour_session` 쿠키(3일, HttpOnly)를 발급합니다. 사용자 식별자는 `user.id`입니다.
 - **프로필**: 처음 로그인하면 닉네임(1~10자, 중복 불가·대소문자 무시), 등번호(0~99), 팀 컬러(8색)를 정해 가입합니다. 팀 컬러에 따라 유니폼(상의·소매·모자·가슴 번호)이 바뀌고 다른 플레이어에게도 같은 색으로 보입니다.
 - **탈퇴**: 프로필 화면의 "탈퇴하기"가 프로필과 이 서비스의 모든 로그인을 삭제합니다. GL Account와 솔로 랭킹은 건드리지 않습니다. 로그아웃은 이 서비스의 세션만 지웁니다.
-- **설정**: Worker 시크릿 `GL_ACCOUNT_KEY`, 선택 변수 `SERVICE_ORIGINS`(기본 `btour`·`gocheok`의 officialgl.com 주소), `ADMIN_USER_IDS`. GL 쪽에 서비스 등록과 두 도메인 허용이 필요합니다. DB는 `drizzle/0006_profiles.sql`이 필요합니다.
+- **설정**: Worker 시크릿 `GL_ACCOUNT_KEY`, 선택 변수 `SERVICE_ORIGINS`(기본 `btour`·`gocheok`의 officialgl.com 주소), `ADMIN_USER_IDS`(서버 관리자 GL 계정 ID, 솔로 게임 사용 권한. 저장소에는 넣지 않고 GitHub 시크릿 `ADMIN_USER_ID`로 배포 때 Worker 시크릿에 등록). GL 쪽에 서비스 등록과 두 도메인 허용이 필요합니다. DB는 `drizzle/0006_profiles.sql`이 필요합니다.
 - 솔로 게임은 기존 학번 로그인을 그대로 씁니다.
 
 ## CI와 배포
