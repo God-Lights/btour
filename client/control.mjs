@@ -92,3 +92,12 @@ export function totalParts(swings){
 export function validNickname(s){
  return typeof s==='string'&&/^[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 _-]{1,10}$/u.test(s)&&/[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z]/u.test(s)&&!/[0-9]{5}/.test(s)&&s===s.trim()
 }
+
+// Team colours: id -> [Korean name, jersey colour]. Shared by the server (validation) and the client (uniforms).
+export const TEAMS={red:['빨강','#c8102e'],orange:['주황','#e8761a'],yellow:['노랑','#f0c419'],green:['초록','#1f8a4c'],blue:['파랑','#1f5fbf'],navy:['남색','#14284b'],purple:['보라','#7b43b8'],black:['검정','#26282d']}
+export function validProfile(p){
+ if(!p||typeof p!=='object')return null
+ const number=typeof p.number==='string'&&/^\d{1,2}$/.test(p.number)?Number(p.number):p.number
+ if(!validNickname(p.nickname)||!Number.isInteger(number)||number<0||number>99||typeof p.team!=='string'||!Object.hasOwn(TEAMS,p.team))return null
+ return {nickname:p.nickname,number,team:p.team}
+}

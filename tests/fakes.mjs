@@ -5,7 +5,7 @@ import fs from 'node:fs'
 export function fakeDB(){
  const db=new DatabaseSync(':memory:')
  db.exec(fs.readFileSync('drizzle/0000_duels.sql','utf8'))
- for(const f of ['0001_scores','0002_combined','0003_display_names','0004_multiplayer','0005_rooms'])db.exec(fs.readFileSync('drizzle/'+f+'.sql','utf8'))
+ for(const f of ['0001_scores','0002_combined','0003_display_names','0004_multiplayer','0005_rooms','0006_profiles'])db.exec(fs.readFileSync('drizzle/'+f+'.sql','utf8'))
  return {raw:db,prepare:s=>({bind:(...a)=>{const p=db.prepare(s);return {first:()=>p.get(...a),all:()=>({results:p.all(...a)}),run:()=>({meta:p.run(...a)})}}})}
 }
 export class FakeSocket{
@@ -32,6 +32,6 @@ export function fakeContext(){
 export function connect(room,ctx,{id,op='join',code='ABCD1234',watch=false,listed=true,title='',exp=Date.now()+3600000}){
  const ws=new FakeSocket(),key=String(id).repeat(32)
  ctx.acceptWebSocket(ws,[watch?'w'+key:key])
- room.admit(ws,{op:watch?'watch':op,code,key,owner:'owner'+id,nick:'선수'+id,title,listed,exp})
+ room.admit(ws,{op:watch?'watch':op,code,key,owner:'owner'+id,nick:'선수'+id,number:id,team:['red','blue','green','navy','orange','purple'][id%6],title,listed,exp})
  return ws
 }
