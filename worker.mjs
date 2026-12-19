@@ -38,7 +38,12 @@ async function player(req,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
- if(url.pathname==="/api/solo")return soloAPI(req,env.DB)
+ if(url.pathname==="/api/solo"){
+  // Solo play is limited to the server administrator account.
+  const s=await session(req,env)
+  return s===null?reply({},401):isAdmin(s.owner,env)?soloAPI(req,env.DB):reply({},403)
+ }
+ if(url.pathname==='/api/version')return req.method==='GET'?reply({v:BUILD}):reply({},405)
  if(url.pathname==='/auth/login'||url.pathname==='/auth/callback')return authFlow(req,env,url)
  // Real-time channel. Same-origin only, because the login is a cookie.
  if(url.pathname==='/api/ws')return socket(req,env,url)
