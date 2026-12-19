@@ -20,7 +20,7 @@ export class FakeSocket{
 export function fakeContext(){
  const store=new Map(),sockets=[],ctx={
   store,alarm:null,sockets,
-  storage:{get:async k=>store.get(k),put:async(k,v)=>{store.set(k,structuredClone(v))},setAlarm:t=>{ctx.alarm=t},deleteAlarm:()=>{ctx.alarm=null},deleteAll:async()=>store.clear()},
+  storage:{get:async k=>store.get(k),put:async(k,v)=>{if(typeof k==='object')for(const [a,b] of Object.entries(k))store.set(a,structuredClone(b));else store.set(k,structuredClone(v))},list:async({prefix=''}={})=>new Map([...store].filter(([k])=>k.startsWith(prefix))),delete:async keys=>{for(const k of [].concat(keys))store.delete(k)},setAlarm:t=>{ctx.alarm=t},deleteAlarm:()=>{ctx.alarm=null},deleteAll:async()=>store.clear()},
   blockConcurrencyWhile:f=>f(),
   waitUntil:()=>{},
   acceptWebSocket:(ws,tags)=>{ws.tags=tags;sockets.push(ws)},

@@ -47,6 +47,19 @@ fresh();glUser={profile:{nickname:'a',number:1,team:'red'}};reset();script=[[200
 // 7. A login that expires while playing shows the button again and does not redirect.
 location.href='https://btour.officialgl.com/';expireLogin()
 assert.equal(glUser,null);assert.equal(location.href,'https://btour.officialgl.com/');assert(labels().includes('GL Account로 로그인'))
+// 7b. Visitor counter: anonymous heartbeat shows in the menu and in the lobby line.
+{
+ reset();script=[[200,{online:12,today:1234}]]
+ await reportVisit()
+ assert.equal(requests[0],'/api/visit');assert.deepEqual(Object.keys(JSON.parse(bodies[0])),['id']);assert.match(JSON.parse(bodies[0]).id,/^[a-f0-9]{32}$/)
+ assert.equal($('#onlineNow').textContent,'12');assert.equal($('#todayCount').textContent,'1,234');assert.equal($('#presence').hidden,false)
+ assert.equal(crowdText(),'현재 12명 접속 · 오늘 1,234명')
+ reset();script=[[503,{}]];$('#onlineNow').textContent='7';await reportVisit();assert.equal($('#onlineNow').textContent,'7','a failed update keeps the last numbers')
+ script=[[200,{online:'x'}]];await reportVisit();assert.equal($('#onlineNow').textContent,'7','garbage is ignored')
+ fresh();crowd={online:3,today:20};reset();glUser={profile:{nickname:'가',number:1,team:'red'}};script=[[200,{rooms:[]}]];showRooms();await nap(40)
+ assert.match($('#listState').textContent,/^현재 3명 접속 · 오늘 20명 · /)
+ glUser=null
+}
 // 8. Solo play keeps its own login and never asks GL Account.
 requests=[];fresh();loginSolo();assert.equal(requests.length,0)
 // 9. Uniforms follow the team colour, on other players and on the local avatar.
@@ -77,6 +90,6 @@ requests=[];fresh();loginSolo();assert.equal(requests.length,0)
  assert.equal(calls.length,3,'one announcement per base');assert(new Set(calls).size===3)
  room=null
 }
-console.log('login screens, sign-up, profile edit, leaving the service, logout, team uniforms OK')
+console.log('login screens, sign-up, profile edit, leaving the service, logout, team uniforms, visitor counter OK')
 process.exit(0)
 }

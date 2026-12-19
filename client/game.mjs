@@ -1076,7 +1076,7 @@ async function listRooms(){
   let {rooms}=await res.json()
   if(controller!==roomFetch)return
   $('#roomCount').textContent='공개 방  '+rooms.length
-  $('#listState').textContent='5초마다 갱신 · 방당 최대 6명'
+  $('#listState').textContent=(crowdText()?crowdText()+' · ':'')+'5초마다 갱신 · 방당 최대 6명'
   let key=JSON.stringify(rooms)
   if(list.dataset.snapshot===key)return
   list.dataset.snapshot=key
@@ -1560,9 +1560,12 @@ icons.splice(2,0,'M12 2 22 12 12 22 2 12Z M8 12l4 4 4-4 M12 7v9')
 icons.splice(1,0,'M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M7 21H17')
 icons.splice(4,0,'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 11L11 14L16 9')
 ;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[start,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
+const soloBtn=$('nav').children[1]
+soloBtn.hidden=true
+function applyAdmin(me){soloBtn.hidden=!me?.admin;badges(mainNav)}
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H15L12 11L15 14H9"/></svg>3이닝 경기',miniMenu)
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
-$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
 $('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
 $('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
@@ -1764,7 +1767,7 @@ function glLogin(note){
  button(article,'뒤로',close)
 }
 function expireLogin(){
- glUser=null;glLogin('로그인이 만료되었어요. 다시 로그인해 주세요.')
+ glUser=null;applyAdmin(null);glLogin('로그인이 만료되었어요. 다시 로그인해 주세요.')
 }
 async function checkLogin(){
  const seq=++requestSeq
@@ -1772,9 +1775,9 @@ async function checkLogin(){
  try{
   const res=await fetch('/api/me',{cache:'no-store',signal:AbortSignal.timeout(8000)})
   if(seq!==requestSeq||modal.hidden)return
-  if(res.status===401){glUser=null;return glLogin()}
+  if(res.status===401){glUser=null;applyAdmin(null);return glLogin()}
   if(!res.ok)throw Error()
-  glUser=await res.json()
+  glUser=await res.json();applyAdmin(glUser)
   glUser.profile?showRooms():profileForm(true)
  }catch{
   if(seq!==requestSeq||modal.hidden)return
@@ -1831,7 +1834,7 @@ function leaveService(){
    const res=await fetch('/api/profile/delete',{method:'POST',headers:{'content-type':'application/json'},body:'{}',signal:AbortSignal.timeout(8000)})
    if(modal.hidden)return
    if(!res.ok&&res.status!==401)throw Error()
-   glUser=null;dressLocal(null)
+   glUser=null;applyAdmin(null);dressLocal(null)
    popup('탈퇴했어요','프로필과 로그인 정보를 삭제했어요. 다시 이용하려면 새로 가입해 주세요.');button(article,'확인',close,true)
   }catch{
    if(modal.hidden)return
@@ -1840,7 +1843,7 @@ function leaveService(){
  })
 }
 async function logoutMulti(){
- glUser=null
+ glUser=null;applyAdmin(null)
  close()
  fetch('/api/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}',keepalive:true}).catch(()=>{})
 }
@@ -2599,6 +2602,38 @@ if(mitt.visible)dot3(mitt.position,.17,'#ac592b')
 if(ball.visible){dot3(bp,.123,'#a73138');dot3(bp,.102,'#fffadc')}
 }}
 }
+// Anonymous visitor counter. The id is random, lives in this browser only and is not tied to any account.
+const visitorId=(()=>{try{return localStorage.gocheokVisitor||=crypto.randomUUID().replaceAll('-','')}catch{return crypto.randomUUID().replaceAll('-','')}})()
+let crowd=null
+const crowdText=()=>crowd?'현재 '+crowd.online.toLocaleString('ko-KR')+'명 접속 · 오늘 '+crowd.today.toLocaleString('ko-KR')+'명':''
+async function reportVisit(){
+ if(document.hidden)return
+ try{
+  const res=await fetch('/api/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:visitorId}),signal:AbortSignal.timeout(6000)})
+  if(!res.ok)return
+  const d=await res.json()
+  if(!Number.isInteger(d.online)||!Number.isInteger(d.today))return
+  crowd=d
+  $('#onlineNow').textContent=d.online.toLocaleString('ko-KR');$('#todayCount').textContent=d.today.toLocaleString('ko-KR');$('#presence').hidden=false
+ }catch{}
+}
+const BUILD='__BUILD__'
+async function checkUpdate(){
+ if(BUILD.startsWith('__'))return
+ try{
+  const res=await fetch('/api/version',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+  if(res.ok&&(await res.json()).v!==BUILD)$('#update').hidden=false
+ }catch{}
+}
+$('#reload').onclick=()=>location.reload()
+setInterval(checkUpdate,180000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()})
+checkUpdate()
+// Whether the browser is already signed in decides only if the solo button is shown. It never starts a login.
+fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(applyAdmin).catch(()=>{})
+setInterval(reportVisit,45000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reportVisit()})
+reportVisit()
 // Back from GL Account. The login result is shown only because the user pressed the login button.
 {
  const result=typeof location!=='undefined'&&new URLSearchParams(location.search).get('login')

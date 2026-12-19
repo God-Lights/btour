@@ -38,7 +38,12 @@ async function player(req,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
- if(url.pathname==="/api/solo")return soloAPI(req,env.DB)
+ if(url.pathname==="/api/solo"){
+  // Solo play is limited to the server administrator account.
+  const s=await session(req,env)
+  return s===null?reply({},401):isAdmin(s.owner,env)?soloAPI(req,env.DB):reply({},403)
+ }
+ if(url.pathname==='/api/version')return req.method==='GET'?reply({v:BUILD}):reply({},405)
  if(url.pathname==='/auth/login'||url.pathname==='/auth/callback')return authFlow(req,env,url)
  // Real-time channel. Same-origin only, because the login is a cookie.
  if(url.pathname==='/api/ws')return socket(req,env,url)
@@ -53,6 +58,13 @@ export default {async fetch(req,env){
   // The rooms table is a lobby index kept by each Room object. No JSON scans.
   const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
   return reply({nickname:s.profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
+ }
+ if(url.pathname==='/api/visit'){
+  // Anonymous heartbeat from every open page; no login needed.
+  if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
+  if(!env.STATS)return reply({},503)
+  const res=await env.STATS.get(env.STATS.idFromName('global'),{locationHint:'apac'}).fetch('https://stats/visit',{method:'POST',body:await req.text()})
+  return reply(await res.json().catch(()=>({})),res.status)
  }
  if(['/api/profile','/api/profile/delete','/api/logout'].includes(url.pathname)){
   if(req.method!=='POST'||!sameOrigin(req,url))return reply({},req.method==='POST'?403:405)
