@@ -312,104 +312,45 @@ for(const c in batches){
  }
  delete batches[c]
 }
-// ---- Cheering: fans standing in the cheering blocks and the cheer squad on each platform ----
-let cheerLevel=.32,cheerUntil=0,cheerTop=0
-function cheerBoost(level,seconds){cheerTop=max(cheerTop,level);cheerUntil=max(cheerUntil,performance.now()+seconds*1000)}
-const cheerRoot=new T.Group;scene.add(cheerRoot)
-let seed=7
-const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
-const fans=[]
-const fanColors=[['#861538','#861538','#861538','#c8213f','#ffffff','#1c2230','#f0c419'],['#1f4aa8','#1f4aa8','#e8eef7','#e1b400','#17324f','#2b8a57','#ffffff']]
-const skins=['#f1c9a5','#e6b48d','#d9a07a','#f4d2b5','#c98e68'],hairs=['#15151a','#2a1d16','#4a3222','#15151a']
-for(const [n,a0] of [[0,6*step],[1,27*step]])for(let i=0;i<3;i++){
- const a=a0+i*step
- for(let j=3;j<14;j++){
-  const r=72+j,y=tier(j,a+step/2),cnt=floor((r*step-2)/.63)
-  for(let k=0;k<cnt;k++){
-   if(rnd()<.34)continue
-   const t=a+step/2+(k-(cnt-1)/2)*.63/r+(rnd()-.5)*.012,R=r+offset(t)-.12
-   const f={x:R*sin(t),z:R*cos(t),y:y+.02,t,ph:rnd()*tau,sp:.85+rnd()*.35,f:rnd(),n}
-   f.shirt=new T.Color(fanColors[n][floor(rnd()*7)]);f.skin=new T.Color(skins[floor(rnd()*5)]);f.hair=new T.Color(hairs[floor(rnd()*4)])
-   fans.push(f)
-  }
- }
-}
-const fanParts=[]
-function instanced(count,color){
- const m=new T.InstancedMesh(cube,new T.MeshLambertMaterial({color:0xffffff}),count)
- m.frustumCulled=false;m.setColorAt(0,new T.Color(color));cheerRoot.add(m);return m
-}
-const fanBody=instanced(fans.length,'#fff'),fanHead=instanced(fans.length,'#fff'),fanHair=instanced(fans.length,'#fff'),fanArms=instanced(fans.length*2,'#fff'),fanStick=instanced(fans.length,'#fff')
-fans.forEach((f,i)=>{
- fanBody.setColorAt(i,f.shirt);fanHead.setColorAt(i,f.skin);fanHair.setColorAt(i,f.hair)
- fanArms.setColorAt(i*2,f.shirt);fanArms.setColorAt(i*2+1,f.shirt)
- fanStick.setColorAt(i,new T.Color(f.n?'#ffd34d':'#ff4f7a'))
+// ---- 응원하기: the player cheers from the cheering blocks or the platform with thunder sticks ----
+const cheer={until:0,beat:0,combo:0,last:0,side:1}
+const sticks=new T.Group;sticks.visible=false;scene.add(sticks)
+const stickColors=['#ff4f7a','#ffd34d'],stickMats=stickColors.map(c=>new T.MeshBasicMaterial({color:c}))
+const stickArms=[-1,1].map(sg=>{
+ const g=new T.Group;g.position.set(sg*.42,-.5,-.95);g.scale.setScalar(.62);sticks.add(g)
+ mesh(new T.CylinderGeometry(.05,.058,.78,12),stickMats[0],0,.39,0,g).userData.stick=true
+ mesh(new T.CylinderGeometry(.03,.03,.2,8),'#1d1f27',0,-.08,0,g)
+ return g
 })
-for(const m of [fanBody,fanHead,fanHair,fanArms,fanStick])m.instanceColor.needsUpdate=true
-function put(inst,i,x,y,z,w,h,d,ry=0,rz=0){
- dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz,'YXZ');dummy.scale.set(w,h,d);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)
+const chants=[['히어로즈!','파이팅!','키움 파이팅!','영웅들 파이팅!','히어로즈 승리!'],['파이팅!','가자!','힘내라!','화이팅!','이겨라!']]
+// 1: first-base side (home cheering), 2: third-base side (away cheering), 0: not a cheering spot
+function cheerZone(){
+ const a=atan2(x,z),r=hypot(x,z)-offset(a)
+ if(r<STAGE_R[0]||r>86.5||!cheerSector(floor((a+tau)%tau/step)))return 0
+ return sin(a)>0?1:2
 }
-function fanFrame(time){
- const lvl=cheerLevel
- for(let i=0;i<fans.length;i++){
-  const f=fans[i],mine=min(1,max(0,lvl+(f.f-.5)*.45)),w=(3.4+4.2*lvl)*f.sp,s=sin(time*w+f.ph)
-  const hop=max(0,s)*.16*mine*mine,x=f.x,z=f.z,y=f.y+hop,t=f.t
-  const tx=cos(t),tz=-sin(t)
-  put(fanBody,i,x,y+.62,z,.44,1,.26,t)
-  put(fanHead,i,x,y+1.27,z,.25,.25,.25,t)
-  put(fanHair,i,x,y+1.42,z,.27,.1,.27,t)
-  const raise=2.65-2.3*mine,wave=.38*s*(.3+mine)
-  // theta: arm angle from straight up (0) to hanging down (PI); the box turns about the radial axis.
-  for(let side=0;side<2;side++){
-   const sg=side?-1:1,theta=max(.2,raise+(side?-wave:wave)),psi=-sg*theta
-   const dirU=sg*sin(theta),dirY=cos(theta),L=.6
-   const sx=x+tx*sg*.27,sz=z+tz*sg*.27,sy=y+1.02
-   put(fanArms,i*2+side,sx+tx*dirU*L/2,sy+dirY*L/2,sz+tz*dirU*L/2,.11,L,.11,t,psi)
-   if(!side)put(fanStick,i,sx+tx*dirU*(L+.3),sy+dirY*(L+.3),sz+tz*dirU*(L+.3),.07,.6,.07,t,psi)
-  }
- }
- for(const m of [fanBody,fanHead,fanHair,fanArms,fanStick])m.instanceMatrix.needsUpdate=true
+function cheerNow(){
+ const side=cheerZone()
+ if(!side||room||drill||challenge||state!=='play')return
+ const now=performance.now()
+ cheer.combo=now-cheer.last<1300?cheer.combo+1:1
+ cheer.last=cheer.beat=now;cheer.until=now+5000;cheer.side=side
+ stickMats[0].color.set(stickColors[side-1])
+ tell(chants[side-1][cheer.combo%5]+'  ·  '+cheer.combo+'연속 응원',1)
 }
-const squads=[]
-for(const [n,a0] of [[0,6*step],[1,27*step]]){
- const colors=n?{shirt:'#f3f6fb',skirt:'#1f4aa8',pom:'#ffd34d'}:{shirt:'#ffffff',skirt:'#861538',pom:'#ff4f7a'}
- for(let k=0;k<5;k++){
-  const off=(k-2)*.095,t=a0+1.5*step+off,R=72.9+offset(t),boss=k===2
-  const g=new T.Group;cheerRoot.add(g)
-  const part=(c,x,y,z,w,h,d,pa=g)=>{const m=mesh(cube,c,x,y,z,pa);m.scale.set(w,h,d);return m}
-  const skin='#f0c7a4',hair=k%2?'#2a1d16':'#15151a',top=boss?(n?'#1f3f7a':'#861538'):colors.shirt
-  if(boss)part('#3a3f4c',0,-.2,0,1.1,.4,1.1)
-  for(const sg of [-1,1])part(skin,sg*.09,.45,0,.13,.9,.13)
-  part(boss?'#20232b':colors.skirt,0,1.0,0,.38,.22,.27)
-  part(top,0,1.32,0,.34,.44,.22)
-  part(skin,0,1.69,0,.2,.22,.2);part(hair,0,1.81,0,.23,.1,.23);part(hair,0,1.7,-.09,.22,.3,.06)
-  const arms=[-1,1].map(sg=>{
-   const pv=new T.Group;pv.position.set(sg*.22,1.5,0);g.add(pv)
-   part(skin,0,-.26,0,.09,.52,.09,pv);part(boss?'#c9c9cf':colors.pom,0,-.6,0,.2,.2,.2,pv)
-   return pv
-  })
-  g.userData={base:[R*sin(t),STAGE_Y+(boss?.4:0),R*cos(t)],t,arms,ph:k*.9,boss}
-  g.position.set(...g.userData.base);g.rotation.y=t+PI
-  squads.push(g)
- }
-}
-function squadFrame(time){
- const lvl=cheerLevel,w=3.2+3.4*lvl
- for(const g of squads){
-  const d=g.userData,s=sin(time*w+d.ph),c=sin(time*w*2+d.ph)
-  g.position.y=d.base[1]+max(0,c)*.1*(.4+lvl)
-  g.rotation.y=d.t+PI+.12*s*(.4+lvl)
-  const lift=1.05-.75*lvl,swing=.5*(.4+lvl)
-  d.arms[0].rotation.z=-(PI-(lift+swing*s));d.arms[1].rotation.z=PI-(lift-swing*(d.boss?s:-s))
- }
-}
-let cheerTick=0
-function cheerFrame(dt,now){
- cheerLevel+=((now<cheerUntil?cheerTop:.32)-cheerLevel)*min(1,dt*2.2)
- if(now>=cheerUntil)cheerTop=0
- // Fans move at half the frame rate on weak devices.
- if((mobile||cfg.eco)&&(cheerTick++&1))return
- fanFrame(now/1000);squadFrame(now/1000)
+function cheerFrame(now){
+ const side=cheerZone(),ok=side&&!room&&!drill&&!challenge&&state==='play'
+ $('#cheerBtn').hidden=!ok
+ const on=ok&&now<cheer.until&&!third
+ sticks.visible=on
+ if(!on)return
+ sticks.position.copy(cam.position);sticks.rotation.set(0,yaw,0)
+ const u=(now-cheer.beat)/1000,kick=max(0,1-u*2.4),idle=sin(now/170)*.1
+ stickArms.forEach((g,i)=>{
+  const sg=i?1:-1
+  g.rotation.z=-sg*(.3+.55*kick*sin(u*24)+idle)
+  g.rotation.x=-.3-.35*kick
+ })
 }
 const player=new T.Group;scene.add(player)
 function part(c,x,y,z,w,h,d){let m=mesh(cube,c,x,y,z,player);m.scale.set(w,h,d);return m}
@@ -464,7 +405,7 @@ if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
-if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return null
+if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return STAGE_Y
 if(r>=85.5&&r<88.5){if(side>1.15&&r>86.13)return null;return tier(13,a)+(side>1.15?0:.5+floor((r-85.5)*2)*.5)}
 
 let f=r-71.5-(r>=88.5?3:0)
@@ -523,7 +464,6 @@ function onRubber(){
 let ruling=null,loft=false,tagStart=null
 function bag(){return bagRadius(slide>0||drill?.dash>0)}
 function judge(text){
- cheerBoost(.6,3)
  $('#safe').textContent=text;$('#safe').hidden=false;safeTime=2.2
 }
 function readContact(){
@@ -1323,7 +1263,6 @@ function releasePitch(now=performance.now()){
 }
 let bannerUntil=0
 function flash(label,detail='',hr=false){
- cheerBoost(hr?1:.75,hr?9:4)
  let el=$('#callout')
  el.className=hr?'homer':''
  el.hidden=false
@@ -1345,7 +1284,7 @@ function pitchResult(swung){
  flash(swung?'헛스윙 스트라이크':inside(delivery)?'스트라이크':'볼',
  'ABS  ·  '+(err<.16?'안정된 리듬':err<.4?'좋은 리듬':'흔들린 리듬')+'  ·  '+round(100*(1-err))+'%')
 }
-function homeRun(){cheerBoost(1,9);if(!room&&runMode)homerLap=true;flash('HOME RUN','홈런!　·　베이스를 돌아 홈으로',true)}
+function homeRun(){if(!room&&runMode)homerLap=true;flash('HOME RUN','홈런!　·　베이스를 돌아 홈으로',true)}
 
 $('#absPitch').onclick=aim
 function shoot(){
@@ -1688,7 +1627,7 @@ button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 3H20V14L12 21L4 14Z M9 8H1
 button($('nav'),'<svg viewBox="0 0 24 24"><path d="M4 20V12M12 20V4M20 20V8"/></svg>기록 · 리플레이',statsMenu)
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
-$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
+$('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
 $('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · 좌클릭 타격<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>C 슬라이딩 · F 캐치 / 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭 또는 B로 투구 시작 후 다시 눌러 스윙 · G 수비 연습 · Q 타구 추적<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 G로 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
 $('#photo').onclick=()=>{if(room)return lobby();mode('photo')};$('#back').onclick=()=>mode('play')
 $('#snap').onclick=()=>{renderer.render(scene,cam);let a=document.createElement('a');a.download='Gocheok.png';a.href=renderer.domElement.toDataURL();a.click()}
@@ -1849,7 +1788,7 @@ onkeydown=e=>{
  if(shortcuts[k]){fire($('#'+shortcuts[k]));return}
  if(k==='KeyO'){ruleGuide();return}
  keys[k]=true
- ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>fieldAction('KeyC'),KeyF:smartF,KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:strike,KeyG:glove,Space:()=>fieldAction('Space'),KeyE:action})[k]?.()
+ ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>cheerZone()?cheerNow():fieldAction('KeyC'),KeyF:smartF,KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:strike,KeyG:glove,Space:()=>fieldAction('Space'),KeyE:action})[k]?.()
 }
 onkeyup=e=>{
  if(e.code==='Escape')unlockEscUntil=0
@@ -2592,7 +2531,7 @@ function loop(t){requestAnimationFrame(loop);
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
-cheerFrame(dt,performance.now());radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
+cheerFrame(performance.now());radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
 if(t-mark>700){
  if(cfg.adaptive&&!cfg.eco&&state==='play'&&!document.hidden){
   const fps=frames*1000/(t-mark)
