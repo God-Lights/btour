@@ -281,16 +281,45 @@ for(let j=0;j<4;j++){beam('#95999b',p(t,j*10),p(u,j*10+10),.26);beam('#95999b',p
 }
 
 
+// Dugouts follow the reference photos: navy ceiling with down lights, wooden benches in steps, a red and white sponsor wall,
+// wooden barrier boxes at the front and a small turf lane with a net at one end.
+const dugoutWall=texture(1920,192,c=>{
+ for(let i=0;i<30;i++)for(let j=0;j<3;j++){
+  const red=(i+j)%2===0
+  c.fillStyle=red?'#c4202f':'#f1efe9';c.fillRect(i*64,j*64,64,64)
+  c.fillStyle=red?'#ffffff':'#c4202f';c.font='italic 900 14px Arial';c.textAlign='center';c.fillText('HEROES',i*64+32,j*64+37)
+ }
+})
 for(let s of [-1,1]){
-let a=s*.57;ring('#e2672b',65,2.8,22,.44,5,a);ring(dark,67,1.3,22,2.6,.32,a);ring('#b77a5b',66,.4,21,.75,.66,a)
-for(let k=0;k<6;k++)ring('#c98d68',66.77,.27+k*.171,21,.15,.09,a)
-for(let k=-5;k<=5;k++)for(let j=0;j<3;j++)
- ring((k+j)%2?'#eeece7':'#b4354c',66.75,1.39+.39*j,1.92,.38,.07,a)
+const a=s*.57
+ring('#16233f',65,2.8,22,.44,5,a);ring('#e2672b',62.55,2.8,22,.46,.08,a)
+for(let k=-4;k<=4;k++)for(let m of [64.1,66])ring('#fff3cf',m,2.56,.34,.03,.34,a+k*.045)
+ring(dark,67,1.3,22,2.6,.32,a)
+ring('#8f9298',65,.03,22,.06,5,a)
+panel(dugoutWall,66.7,1.6,a,21,2.1)
+// stepped wooden benches
+for(let k=0;k<3;k++){
+ const top=.5+k*.42,r=65.4+k*.55
+ ring('#c28b53',r,top/2,20.6,top,.55,a);ring('#d9a76d',r,top+.01,20.6,.03,.55,a);ring('#a8743f',r-.27,top/2,20.6,top,.03,a)
+}
+// bat rack on the wall
+ring('#a8743f',66.55,1.25,2.2,1.6,.3,a+s*.14)
+for(let k=0;k<4;k++)ring('#2b2018',66.38,.8+k*.34,2,.06,.05,a+s*.14)
+// cooler
+ring('#c4202f',64.9,.5,.8,1,.8,a-s*.1)
+// roof posts and the front barrier boxes
+for(let k=-2;k<=2;k++)ring('#26324d',64,1.45,.1,2.65,.1,a+k*.054)
+for(let k=-3;k<=3;k++){ring('#c58b52',62.4,.55,.75,1.1,.65,a+k*.026);ring('#dcab74',62.4,1.12,.85,.06,.75,a+k*.026)}
 ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.41,2.8,a,15,.48)
+// turf lane with a net at the end of the dugout
+const t=a+s*.215
+ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
+for(let y of [.5,1,1.5,2,2.5])ring('#10151f',63,y,3.4,.05,.05,t)
+for(let m of [63,66.2])ring('#10151f',m,1.4,.08,2.8,.08,t+s*.03)
+}
+// Wine coloured slab beside each stand (kept as before; no pitching track)
+for(let s of [-1,1]){
 ring(wine,68,.49,9,.98,3,s*1.32)
-for(let k=-3;k<=3;k++)ring('#1d2631',62.4,.44,.75,.88,.65,a+k*.026)
-ring('#eae6da',62.4,.93,12,.08,.55,a)
-for(let k=-2;k<=2;k++)ring('#e3eaf1',64,1.45,.1,2.65,.1,a+k*.054)
 panel(ribbon,66.46,.52,s*1.32,8.8,.9)
 ring('#ffbc14',69,7,.22,14,.22,s*1.835)
 }
@@ -459,8 +488,8 @@ let a=atan2(x,z),r=hypot(x,z)-offset(a),side=abs(a-round(a/step)*step)*r
 if((gap(a)||blind(a))&&r>69.45)return null
 if(r>100.48||abs(r-70)<.54&&side>1.14)return null
 if(r<69.5){
-if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
+if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
 if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return STAGE_Y
@@ -2664,7 +2693,6 @@ for(let r of [.45,1.67])line('white',1,[s*r,0,50],[s*r,0,51.84])
 for(let v of [50,51.84])line('white',1,[s*.45,0,v],[s*1.67,0,v])
 line('#ffcf16',3,point(s*1.835,72,0),point(s*1.835,72,14))
 let a=s*.57;strip(a-.16,a+.16,66,0,66,2.8,'#20283d');strip(a-.16,a+.16,62,2.65,67,2.88,'#1b4482');
-
 strip(s*1.32-.06,s*1.32+.06,67,0,67,1,wine)
 }
 strip(PI-.165,PI+.165,73,3.6,73,11.6,"#131923");for(let a of [PI])if(hypot(pos.x,pos.z)<90||cos(a)*pos.z<0){image(brand,a,97,30.2,25,2)}
