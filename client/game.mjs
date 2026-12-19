@@ -59,7 +59,9 @@ materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
 let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
 const wallAds=[ad,sign('GodLights','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('GodLights','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
-function panel(m,r,y,a,w,h){let R=r+offset(a);mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a)).rotation.y=face(a,r)+PI}
+function panel(m,r,y,a,w,h,fit=false){let R=r+offset(a),f=face(a,r),p=mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a));p.rotation.y=f+PI
+// Boxes made by ring() are narrowed by R/r near the dugouts; a fitted panel gets the same width so it ends where the box ends.
+if(fit)p.scale.x=R/r/cos(f-a)}
 function height(r){return 68-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
 function tier(j,a){return 2.1+(j+1)*climb(a)+(j>=14?3:0)}
@@ -193,7 +195,7 @@ for(const [n,a0] of [[0,6*step],[1,27*step]]){
   ring('#d5dbe2',71.75,STAGE_Y+.55,w,.05,.05,t)
   if(k%3===0)ring('#d5dbe2',71.75,STAGE_Y+.28,.05,.55,.05,t)
  }
- for(const d of [.26,.78])panel(stageBoards[n],71.45,STAGE_Y-.6,a0+3*step*d,16,1.1)
+ for(const d of [.26,.78]){const t=a0+3*step*d,k=cos(face(t,73)-t);panel(stageBoards[n],73-1.62/k,STAGE_Y-.6,t,16,1.1,true)}
  for(const d of [.03,.97])ring('#15171d',73.2,STAGE_Y+.95,1.1,1.9,.95,a0+3*step*d)
 }
 // Short runs follow the angled backstop, keeping stair openings clear.
@@ -371,7 +373,7 @@ ring(dark,67,1.3,22,2.6,.32,a)
 ring('#7d8087',65,.03,22,.06,5,a)
 for(let k=-10;k<=10;k++)for(let m of [63.3,64.9,66.5])if((k+(m>64?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,a+k*.0135)
 ring('#14264a',66.72,.55,21,1.1,.08,a)
-panel(dugoutWall,66.7,1.75,a,21,1.7)
+panel(dugoutWall,66.7,1.75,a,21,1.7,true)
 // stepped wooden benches
 for(let k=0;k<3;k++){
  const top=.5+k*.42,r=65.4+k*.55
@@ -388,7 +390,7 @@ for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c
 ring('#14264a',62.4,1.05,20.4,.2,.14,a)
 for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
 for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
-ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.25,2.8,a,15,.48)
+ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.25,2.8,a,15,.48,true)
 // turf lane with a net at the end of the dugout
 const t=a+s*.215
 ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
@@ -398,7 +400,7 @@ for(let m of [63,66.2])ring('#10151f',m,1.4,.08,2.8,.08,t+s*.03)
 // Wine coloured slab beside each stand (kept as before; no pitching track)
 for(let s of [-1,1]){
 ring(wine,68,.49,9,.98,3,s*1.32)
-panel(ribbon,66.46,.52,s*1.32,8.8,.9)
+{const k=cos(face(s*1.32,68)-s*1.32);panel(ribbon,68-1.62/k,.52,s*1.32,8.8,.9,true)}
 ring('#ffbc14',69,7,.22,14,.22,s*1.835)
 }
 for(let i=0;i<36;i++){
