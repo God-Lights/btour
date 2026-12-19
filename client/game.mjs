@@ -270,8 +270,9 @@ let brand=sign('서울특별시   GOCHEOK SKY DOME','#153451','white',1536,140)
 let distance=live(400,144,(c,b)=>{c.fillStyle='#0b3039';c.fillRect(0,0,400,144);c.fillStyle='#ffe275';c.font='italic 900 98px Arial';c.textAlign='center';c.fillText(b.hit?b.hit.m+' m':'- m',200,106,380)})
 panel(distance,69.45,2,PI,4,1.45)
 let counts=live(1024,126,(c,b)=>{c.fillStyle='#101923';c.fillRect(0,0,1024,126);c.fillStyle='#ffcc46';c.font='italic 900 86px Arial';c.textAlign='center'
- const m=b.m,dots=(n,v)=>[0,1].map(k=>k<v?'●':'○').join(' ')
- c.fillText('S '+dots(2,m?m.strikes:0)+'    O '+dots(2,m?m.outs:0)+'    '+[2,3,1].map(k=>m&&m.bags.includes(k)?'◆':'◇').join(' '),512,94,980)})
+ const m=b.m,dots=(n,v)=>Array.from({length:n},(_,k)=>k<v?'●':'○').join(' ')
+ if(b.mode==='multi')c.fillText('B '+dots(3,b.count[0])+'      S '+dots(2,b.count[1]),512,94,980)
+ else c.fillText('S '+dots(2,m?m.strikes:0)+'    O '+dots(2,m?m.outs:0)+'    '+[2,3,1].map(k=>m&&m.bags.includes(k)?'◆':'◇').join(' '),512,94,980)})
 for(let a of [PI]){
 mountBoard(scoreboard,a,97,24.3,25,9.7,1.5)
 panel(brand,96,30.2,a,25,2)
@@ -1104,7 +1105,7 @@ function applyRoom(r,d){
  }else if(['double','foul'].includes(d.phase)){deadBall(d.phase)
  }else if(['end','miss','out','raceEnd'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false
-  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({raceEnd:'레이스 종료',end:baseNo===4?'득점!':'주루 종료',miss:inside(delivery)||d.event[6]?'스트라이크!':'볼!',out:'캐치 아웃!'}[d.phase],2)
+  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({raceEnd:'레이스 종료',end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'캐치 아웃!'}[d.phase],2)
  }
 }
 // ---- WebSocket transport: one socket per room, server pushes state and positions ----
@@ -2298,14 +2299,14 @@ function missionStep(c,dt,done){
 let sprint=false,lastShift=-1000,trackBall=false,landing=null,hitInfo=null,boardAt=0,boardKey=''
 boardNow=()=>{
  const s=room||watching,m=challenge?.match
- if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),hit:hitInfo}}
+ if(s&&s.players){const nm=i=>s.players[i]?.nickname||'-';return{mode:'multi',code:s.code,pit:nm(0),bat:nm(1),count:s.count||[0,0],hit:hitInfo}}
  return{mode:m?'match':'idle',m,hit:hitInfo}
 }
 function refreshBoards(t){
  if(t-boardAt<400)return
  boardAt=t
  const b=boardNow(),m=b.m
- const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')
+ const key=b.mode+'|'+(b.code||'')+(b.pit||'')+(b.bat||'')+(b.count||'')+'|'+(m?JSON.stringify([m.line,m.inning,m.home,m.runs,m.strikes,m.outs,m.bags]):'')+'|'+(b.hit?b.hit.m:'')
  if(key===boardKey)return
  boardKey=key;liveBoards.forEach(f=>f())
 }
