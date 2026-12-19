@@ -37,12 +37,12 @@ function texture(w,h,draw){let el=document.createElement('canvas');el.width=w;el
 const field=texture(3072,3072,c=>{
 c.scale(20,20);c.translate(76.8,76.8)
 function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill()}
-c.fillStyle='#9b3042';c.fillRect(-80,-80,160,160)
+c.fillStyle='#a2492f';c.fillRect(-80,-80,160,160)
 c.beginPath();for(let i=0;i<=360;i++){let a=i*PI/180,r=66+offset(a);c.lineTo(r*sin(a),r*cos(a))}c.closePath();c.fillStyle='#4f8b43';c.fill()
-c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd671d';c.fillRect(j,-80,4,160)}
+c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}
 for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('키움 히어로즈',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
 c.restore()
-let clay='#c98655'
+let clay='#c8703d'
 c.beginPath();c.moveTo(-2,53);c.lineTo(-22,33);c.arc(0,32.6,27,-2.98,-.16);c.lineTo(22,33);c.lineTo(2,53);c.closePath();c.fillStyle=clay;c.fill()
 c.save();c.translate(0,31.6);c.rotate(PI/4);c.fillStyle='#44884a';c.fillRect(-12,-12,24,24);c.restore()
 for(let s of [-1,1]){disk(s*19.4,31.6,4,clay);c.strokeStyle='white';c.lineWidth=.16;c.beginPath();c.moveTo(0,51);c.lineTo(s*76,-25);c.stroke();c.strokeRect(s*.4,50,s*1.2,2)}
@@ -58,6 +58,7 @@ const light='#ffffff',steel='#535866',dark='#20212e',wine='#861538',stone='#7778
 materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
 let ribbon=sign('KIWOOM    •    HEROES',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
+const wallAds=[ad,sign('KIWOOM HEROES','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('HEROES','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
 function panel(m,r,y,a,w,h){let R=r+offset(a);mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a)).rotation.y=face(a,r)+PI}
 function height(r){return 68-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
@@ -70,6 +71,8 @@ if(j<14&&cos(a)>.05)return ['#899198','#92989c','#808a94'][k%3]
 if(j<10)return ['#536a7e','#496175','#63788c'][k%3]
 return ['#52677b','#3c5568','#586f84'][k%3]
 }
+// Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
+const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
 const arches=[]
 for(let n=-9;n<=9;n++){
 let z=n*10,span=Math.sqrt(101**2-z*z)
@@ -123,10 +126,12 @@ beam('#96989b',p(b,j*9),p(a,(j+1)*9),.25)
 }
 for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
-if(i%4===0&&!gap(a)&&!blind(a))for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
-if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
+const lowWall=cheerSector(floor(i/4))
+if(i%4===0&&!gap(a)&&!blind(a)&&!lowWall)for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
+if(lowWall){ring('#102955',70,.6,3.1,1.2,.4,a);ring('#fac439',70,1.25,3.1,.13,.5,a)}
+else if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
-if(i%4===2&&cos(a)<0)panel(ad,69.57,1.88,a,8.4,1.05)
+if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
 if(gap(a)||blind(a))continue
 let deck=tier(13,a)
 if(i%4){
@@ -149,6 +154,7 @@ let a=i*step
 if(gap(a+step/2))continue
 for(let j=0;j<26;j++){
 if(blind(a+step/2)&&j<14)continue
+if(j<3&&cheerSector(i))continue
 let r=72+j,y=tier(j,a+step/2)
 if(j>=14)r+=3
 for(let k=0;k<6;k++){
@@ -176,6 +182,19 @@ ring(col,r+.2,y+.54,.55,.6,.11,t);ring(col,r,y+.28,.55,.12,.46,t);ring(dark,r,y+
 }
 let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
 for(let j=0;j<6;j++)ring(stone,85.8+j*.5,tier(13,a)+.25*j,2.5,1+j*.5,.54,a)
+}
+// Cheering platforms: the grey deck in front of the cheering blocks, with a LED fascia and speakers.
+const stageBoards=[sign('KIWOOM HEROES  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
+for(const [n,a0] of [[0,6*step],[1,27*step]]){
+ for(let k=0;k<18;k++){
+  const t=a0+(k+.5)*step/6,w=73*step/6+.06
+  ring('#6b7482',73,STAGE_Y/2,w,STAGE_Y,3.02,t)
+  ring('#a3adbb',73,STAGE_Y+.02,w,.06,3.02,t)
+  ring('#d5dbe2',71.75,STAGE_Y+.55,w,.05,.05,t)
+  if(k%3===0)ring('#d5dbe2',71.75,STAGE_Y+.28,.05,.55,.05,t)
+ }
+ for(const d of [.26,.78])panel(stageBoards[n],71.45,STAGE_Y-.6,a0+3*step*d,16,1.1)
+ for(const d of [.03,.97])ring('#15171d',73.2,STAGE_Y+.95,1.1,1.9,.95,a0+3*step*d)
 }
 // Short runs follow the angled backstop, keeping stair openings clear.
 const rails=[]
@@ -261,7 +280,7 @@ for(let j=0;j<4;j++){beam('#95999b',p(t,j*10),p(u,j*10+10),.26);beam('#95999b',p
 
 
 for(let s of [-1,1]){
-let a=s*.57;ring('#194686',65,2.8,22,.44,5,a);ring(dark,67,1.3,22,2.6,.32,a);ring('#b77a5b',66,.4,21,.75,.66,a)
+let a=s*.57;ring('#e2672b',65,2.8,22,.44,5,a);ring(dark,67,1.3,22,2.6,.32,a);ring('#b77a5b',66,.4,21,.75,.66,a)
 for(let k=0;k<6;k++)ring('#c98d68',66.77,.27+k*.171,21,.15,.09,a)
 for(let k=-5;k<=5;k++)for(let j=0;j<3;j++)
  ring((k+j)%2?'#eeece7':'#b4354c',66.75,1.39+.39*j,1.92,.38,.07,a)
@@ -292,6 +311,105 @@ for(const c in batches){
   inst.computeBoundingSphere();scene.add(inst)
  }
  delete batches[c]
+}
+// ---- Cheering: fans standing in the cheering blocks and the cheer squad on each platform ----
+let cheerLevel=.32,cheerUntil=0,cheerTop=0
+function cheerBoost(level,seconds){cheerTop=max(cheerTop,level);cheerUntil=max(cheerUntil,performance.now()+seconds*1000)}
+const cheerRoot=new T.Group;scene.add(cheerRoot)
+let seed=7
+const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
+const fans=[]
+const fanColors=[['#861538','#861538','#861538','#c8213f','#ffffff','#1c2230','#f0c419'],['#1f4aa8','#1f4aa8','#e8eef7','#e1b400','#17324f','#2b8a57','#ffffff']]
+const skins=['#f1c9a5','#e6b48d','#d9a07a','#f4d2b5','#c98e68'],hairs=['#15151a','#2a1d16','#4a3222','#15151a']
+for(const [n,a0] of [[0,6*step],[1,27*step]])for(let i=0;i<3;i++){
+ const a=a0+i*step
+ for(let j=3;j<14;j++){
+  const r=72+j,y=tier(j,a+step/2),cnt=floor((r*step-2)/.63)
+  for(let k=0;k<cnt;k++){
+   if(rnd()<.34)continue
+   const t=a+step/2+(k-(cnt-1)/2)*.63/r+(rnd()-.5)*.012,R=r+offset(t)-.12
+   const f={x:R*sin(t),z:R*cos(t),y:y+.02,t,ph:rnd()*tau,sp:.85+rnd()*.35,f:rnd(),n}
+   f.shirt=new T.Color(fanColors[n][floor(rnd()*7)]);f.skin=new T.Color(skins[floor(rnd()*5)]);f.hair=new T.Color(hairs[floor(rnd()*4)])
+   fans.push(f)
+  }
+ }
+}
+const fanParts=[]
+function instanced(count,color){
+ const m=new T.InstancedMesh(cube,new T.MeshLambertMaterial({color:0xffffff}),count)
+ m.frustumCulled=false;m.setColorAt(0,new T.Color(color));cheerRoot.add(m);return m
+}
+const fanBody=instanced(fans.length,'#fff'),fanHead=instanced(fans.length,'#fff'),fanHair=instanced(fans.length,'#fff'),fanArms=instanced(fans.length*2,'#fff'),fanStick=instanced(fans.length,'#fff')
+fans.forEach((f,i)=>{
+ fanBody.setColorAt(i,f.shirt);fanHead.setColorAt(i,f.skin);fanHair.setColorAt(i,f.hair)
+ fanArms.setColorAt(i*2,f.shirt);fanArms.setColorAt(i*2+1,f.shirt)
+ fanStick.setColorAt(i,new T.Color(f.n?'#ffd34d':'#ff4f7a'))
+})
+for(const m of [fanBody,fanHead,fanHair,fanArms,fanStick])m.instanceColor.needsUpdate=true
+function put(inst,i,x,y,z,w,h,d,ry=0,rz=0){
+ dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz,'YXZ');dummy.scale.set(w,h,d);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)
+}
+function fanFrame(time){
+ const lvl=cheerLevel
+ for(let i=0;i<fans.length;i++){
+  const f=fans[i],mine=min(1,max(0,lvl+(f.f-.5)*.45)),w=(3.4+4.2*lvl)*f.sp,s=sin(time*w+f.ph)
+  const hop=max(0,s)*.16*mine*mine,x=f.x,z=f.z,y=f.y+hop,t=f.t
+  const tx=cos(t),tz=-sin(t)
+  put(fanBody,i,x,y+.62,z,.44,1,.26,t)
+  put(fanHead,i,x,y+1.27,z,.25,.25,.25,t)
+  put(fanHair,i,x,y+1.42,z,.27,.1,.27,t)
+  const raise=2.65-2.3*mine,wave=.38*s*(.3+mine)
+  // theta: arm angle from straight up (0) to hanging down (PI); the box turns about the radial axis.
+  for(let side=0;side<2;side++){
+   const sg=side?-1:1,theta=max(.2,raise+(side?-wave:wave)),psi=-sg*theta
+   const dirU=sg*sin(theta),dirY=cos(theta),L=.6
+   const sx=x+tx*sg*.27,sz=z+tz*sg*.27,sy=y+1.02
+   put(fanArms,i*2+side,sx+tx*dirU*L/2,sy+dirY*L/2,sz+tz*dirU*L/2,.11,L,.11,t,psi)
+   if(!side)put(fanStick,i,sx+tx*dirU*(L+.3),sy+dirY*(L+.3),sz+tz*dirU*(L+.3),.07,.6,.07,t,psi)
+  }
+ }
+ for(const m of [fanBody,fanHead,fanHair,fanArms,fanStick])m.instanceMatrix.needsUpdate=true
+}
+const squads=[]
+for(const [n,a0] of [[0,6*step],[1,27*step]]){
+ const colors=n?{shirt:'#f3f6fb',skirt:'#1f4aa8',pom:'#ffd34d'}:{shirt:'#ffffff',skirt:'#861538',pom:'#ff4f7a'}
+ for(let k=0;k<5;k++){
+  const off=(k-2)*.095,t=a0+1.5*step+off,R=72.9+offset(t),boss=k===2
+  const g=new T.Group;cheerRoot.add(g)
+  const part=(c,x,y,z,w,h,d,pa=g)=>{const m=mesh(cube,c,x,y,z,pa);m.scale.set(w,h,d);return m}
+  const skin='#f0c7a4',hair=k%2?'#2a1d16':'#15151a',top=boss?(n?'#1f3f7a':'#861538'):colors.shirt
+  if(boss)part('#3a3f4c',0,-.2,0,1.1,.4,1.1)
+  for(const sg of [-1,1])part(skin,sg*.09,.45,0,.13,.9,.13)
+  part(boss?'#20232b':colors.skirt,0,1.0,0,.38,.22,.27)
+  part(top,0,1.32,0,.34,.44,.22)
+  part(skin,0,1.69,0,.2,.22,.2);part(hair,0,1.81,0,.23,.1,.23);part(hair,0,1.7,-.09,.22,.3,.06)
+  const arms=[-1,1].map(sg=>{
+   const pv=new T.Group;pv.position.set(sg*.22,1.5,0);g.add(pv)
+   part(skin,0,-.26,0,.09,.52,.09,pv);part(boss?'#c9c9cf':colors.pom,0,-.6,0,.2,.2,.2,pv)
+   return pv
+  })
+  g.userData={base:[R*sin(t),STAGE_Y+(boss?.4:0),R*cos(t)],t,arms,ph:k*.9,boss}
+  g.position.set(...g.userData.base);g.rotation.y=t+PI
+  squads.push(g)
+ }
+}
+function squadFrame(time){
+ const lvl=cheerLevel,w=3.2+3.4*lvl
+ for(const g of squads){
+  const d=g.userData,s=sin(time*w+d.ph),c=sin(time*w*2+d.ph)
+  g.position.y=d.base[1]+max(0,c)*.1*(.4+lvl)
+  g.rotation.y=d.t+PI+.12*s*(.4+lvl)
+  const lift=1.05-.75*lvl,swing=.5*(.4+lvl)
+  d.arms[0].rotation.z=-(PI-(lift+swing*s));d.arms[1].rotation.z=PI-(lift-swing*(d.boss?s:-s))
+ }
+}
+let cheerTick=0
+function cheerFrame(dt,now){
+ cheerLevel+=((now<cheerUntil?cheerTop:.32)-cheerLevel)*min(1,dt*2.2)
+ if(now>=cheerUntil)cheerTop=0
+ // Fans move at half the frame rate on weak devices.
+ if((mobile||cfg.eco)&&(cheerTick++&1))return
+ fanFrame(now/1000);squadFrame(now/1000)
 }
 const player=new T.Group;scene.add(player)
 function part(c,x,y,z,w,h,d){let m=mesh(cube,c,x,y,z,player);m.scale.set(w,h,d);return m}
@@ -346,6 +464,7 @@ if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
+if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return null
 if(r>=85.5&&r<88.5){if(side>1.15&&r>86.13)return null;return tier(13,a)+(side>1.15?0:.5+floor((r-85.5)*2)*.5)}
 
 let f=r-71.5-(r>=88.5?3:0)
@@ -404,6 +523,7 @@ function onRubber(){
 let ruling=null,loft=false,tagStart=null
 function bag(){return bagRadius(slide>0||drill?.dash>0)}
 function judge(text){
+ cheerBoost(.6,3)
  $('#safe').textContent=text;$('#safe').hidden=false;safeTime=2.2
 }
 function readContact(){
@@ -1203,6 +1323,7 @@ function releasePitch(now=performance.now()){
 }
 let bannerUntil=0
 function flash(label,detail='',hr=false){
+ cheerBoost(hr?1:.75,hr?9:4)
  let el=$('#callout')
  el.className=hr?'homer':''
  el.hidden=false
@@ -1224,7 +1345,7 @@ function pitchResult(swung){
  flash(swung?'헛스윙 스트라이크':inside(delivery)?'스트라이크':'볼',
  'ABS  ·  '+(err<.16?'안정된 리듬':err<.4?'좋은 리듬':'흔들린 리듬')+'  ·  '+round(100*(1-err))+'%')
 }
-function homeRun(){if(!room&&runMode)homerLap=true;flash('HOME RUN','홈런!　·　베이스를 돌아 홈으로',true)}
+function homeRun(){cheerBoost(1,9);if(!room&&runMode)homerLap=true;flash('HOME RUN','홈런!　·　베이스를 돌아 홈으로',true)}
 
 $('#absPitch').onclick=aim
 function shoot(){
@@ -2471,7 +2592,7 @@ function loop(t){requestAnimationFrame(loop);
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
-radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
+cheerFrame(dt,performance.now());radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
 if(t-mark>700){
  if(cfg.adaptive&&!cfg.eco&&state==='play'&&!document.hidden){
   const fps=frames*1000/(t-mark)
