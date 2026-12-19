@@ -910,7 +910,7 @@ function connect(r){
  const op=r.rev<0?r.op:'join'
  const query={code:r.code,k:r.key,op}
  if(op==='create'){query.title=r.title||'';query.listed=r.listed?'1':'0'}
- const ws=r.sock=new WebSocket(wsURL(query),['gl-v1','gl.'+gameSession])
+ const ws=r.sock=new WebSocket(wsURL(query),['gl-v1'])
  let opened=false
  ws.onopen=()=>{
   if(room!==r||r.sock!==ws)return ws.close()
@@ -966,7 +966,7 @@ function netClosed(r,e,opened){
  r.error=true;r.failures=(r.failures||0)+1
  if(!opened){
   // Browsers hide the HTTP status of a failed upgrade, so ask the lobby API whether the login is still valid.
-  fetch('/api/rooms',{headers:gameHeaders(),cache:'no-store'}).then(res=>{if(res.status===401&&room===r){leave(false);expireLogin()}}).catch(()=>{})
+  fetch('/api/rooms',{cache:'no-store'}).then(res=>{if(res.status===401&&room===r){leave(false);expireLogin()}}).catch(()=>{})
   if(r.rev<0&&r.failures>=3){leave(false);popup('접속 실패','<p>잠시 후 다시 시도해 주세요.</p>');button(article,'돌아가기',lobby);return}
  }
  r.timer=setTimeout(()=>connect(r),min(1500,100*2**min(4,r.failures-1)))
@@ -1014,10 +1014,10 @@ function stopListing(){
  clearTimeout(roomTimer);roomFetch?.abort();roomFetch=null
 }
 function showRooms(){
- if(!gameSession)return loginPlayer(true)
- popup('멀티플레이','<div id="roomsPanel"><div class="accountBar"><strong id="accountName"></strong><button id="mpLogout">로그아웃</button></div><div class="roomTools"><button class="primary" id="createRoom">＋ 방 만들기</button><button id="privateJoin">코드로 참가</button></div><div class="roomsTitle"><b id="roomCount">공개 방</b><button id="reloadRooms">↻ 새로고침</button></div><div id="roomList" aria-live="polite">방을 찾고 있어요…</div><small id="listState"></small></div>')
- $('#accountName').textContent=publicPlayer+' 님'
- $('#mpLogout').onclick=logoutGame
+ if(!glUser)return checkLogin()
+ popup('멀티플레이','<div id="roomsPanel"><div class="accountBar"><strong id="accountName"></strong><button id="mpLogout">GL 계정</button></div><div class="roomTools"><button class="primary" id="createRoom">＋ 방 만들기</button><button id="privateJoin">코드로 참가</button></div><div class="roomsTitle"><b id="roomCount">공개 방</b><button id="reloadRooms">↻ 새로고침</button></div><div id="roomList" aria-live="polite">방을 찾고 있어요…</div><small id="listState"></small></div>')
+ $('#accountName').textContent=glUser.nickname+' 님'
+ $('#mpLogout').onclick=()=>window.open('https://account.officialgl.com/','_blank','noopener')
  $('#createRoom').onclick=newRoom
  $('#privateJoin').onclick=codeRoom
  $('#reloadRooms').onclick=listRooms
@@ -1032,7 +1032,7 @@ async function listRooms(){
  const timeout=setTimeout(()=>controller.abort(),6000)
  $('#reloadRooms').disabled=true
  try{
-  const res=await fetch('/api/rooms',{headers:gameHeaders(),cache:'no-store',signal:controller.signal})
+  const res=await fetch('/api/rooms',{cache:'no-store',signal:controller.signal})
   if(res.status===401&&controller===roomFetch)return expireLogin()
   if(!res.ok)throw Error()
   let {rooms}=await res.json()
@@ -1700,7 +1700,7 @@ function playerLabel(row){
  return validNickname(row.nickname)?row.nickname:'선수 '+row.player
 }
 function nicknameForm(){
- return '<label>공개 선수 이름<input id="publicName" maxlength="10" autocomplete="off" placeholder="예) 고척히어로"></label><p class="note">랭킹과 멀티플레이에 표시돼요. 실명이나 학번 대신 별명을 써 주세요.</p>'
+ return '<label>공개 선수 이름<input id="publicName" maxlength="10" autocomplete="off" placeholder="예) 고척히어로"></label><p class="note">랭킹에 표시돼요. 실명이나 학번 대신 별명을 써 주세요.</p>'
 }
 function readNickname(){
  const nick=$('#publicName').value.normalize().trim()
@@ -1710,26 +1710,44 @@ function readNickname(){
 function renamePlayer(d){
  popup('공개 선수 이름',nicknameForm()+'<b id="err"></b>')
  $('#publicName').value=d.nickname||cfg.name
- button(article,'랭킹과 멀티에 적용',()=>{const nickname=readNickname();if(nickname)ranking('rename',{nickname})},true)
+ button(article,'랭킹에 적용',()=>{const nickname=readNickname();if(nickname)ranking('rename',{nickname})},true)
  button(article,'취소',loginSolo)
 }
-let gameSession='',publicPlayer=''
-function gameHeaders(){return {'Content-Type':'application/json','X-Game-Session':gameSession}}
+// Multiplayer identity is GL Account. Login starts only from the button, never automatically.
+const GL_LOGIN='https://account.officialgl.com/'
+let glUser=null
 function logoutGame(){
- const headers=gameHeaders()
- gameSession=sessionKey=publicPlayer=''
- ++requestSeq;close()
- if(headers['X-Game-Session'])fetch('/api/logout',{method:'POST',headers,keepalive:true}).catch(()=>{})
+ sessionKey='';++requestSeq;close()
+}
+function glLogin(note){
+ popup('멀티플레이 로그인','<b class="gold">GL Account로 로그인하세요</b><p>멀티플레이는 GL Account 계정으로 입장해요. 이미 GL에 로그인되어 있으면 버튼을 누르는 즉시 돌아와요.</p>'+(note?'<b id="err"></b>':''))
+ if(note)$('#err').textContent=note
+ button(article,'GL Account로 로그인',()=>{location.href=GL_LOGIN+'?return='+encodeURIComponent(location.origin+'/')},true)
+ button(article,'뒤로',close)
 }
 function expireLogin(){
- gameSession=sessionKey=publicPlayer=''
- popup('로그인 만료','계속하려면 다시 로그인해 주세요.')
- button(article,'로그인',()=>loginPlayer(true),true);button(article,'돌아가기',close)
+ glUser=null;glLogin('로그인이 만료되었어요. 다시 로그인해 주세요.')
 }
-function loginSolo(){loginPlayer(false)}
-function loginPlayer(multi){
- if(sessionKey)return ranking('login',{},multi)
- popup(multi?'멀티플레이 로그인':'솔로 게임','<b class="gold">'+(multi?'솔로와 같은 계정으로 입장하세요':'종합 챌린지 · 타격 5 / 주루 3 / 수비 2')+'</b><p>학번과 이름을 입력하면 처음에는 가입되고 다음부터 같은 브라우저에서 로그인됩니다.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">학번과 이름은 기기에서만 처리해요. 기존 공개 이름은 아래 이름을 수정할 때만 바뀌어요. 브라우저 데이터를 지우면 기존 기록에 접근할 수 없어요.</p>'+nicknameForm()+'<b id="err"></b>')
+async function checkLogin(){
+ const seq=++requestSeq
+ popup('멀티플레이','계정을 확인하는 중…')
+ try{
+  const res=await fetch('/api/me',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+  if(seq!==requestSeq||modal.hidden)return
+  if(res.status===401){glUser=null;return glLogin()}
+  if(!res.ok)throw Error()
+  glUser=await res.json()
+  showRooms()
+ }catch{
+  if(seq!==requestSeq||modal.hidden)return
+  popup('연결 실패','GL Account 확인에 실패했어요. 잠시 후 다시 시도해 주세요.')
+  button(article,'다시 시도',checkLogin,true);button(article,'뒤로',close)
+ }
+}
+function loginSolo(){loginPlayer()}
+function loginPlayer(){
+ if(sessionKey)return ranking('login')
+ popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 처음에는 가입되고 다음부터 같은 브라우저에서 로그인됩니다.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">학번과 이름은 기기에서만 처리해요. 기존 공개 이름은 아래 이름을 수정할 때만 바뀌어요. 브라우저 데이터를 지우면 기존 기록에 접근할 수 없어요.</p>'+nicknameForm()+'<b id="err"></b>')
  $('#publicName').value=validNickname(cfg.name)?cfg.name:''
  button(article,'가입 / 로그인',async e=>{
   const num=$('#student').value,name=$('#studentName').value.normalize().trim().replace(/\s+/g,'')
@@ -1741,26 +1759,20 @@ function loginPlayer(multi){
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device+'|'+num+'|'+name))
    if(modal.hidden||!$('#student'))return
    sessionKey=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
-   ranking('login',{nickname,keepName:nickname===cfg.name},multi)
-  }catch{sessionKey='';loginPlayer(multi);$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
+   ranking('login',{nickname,keepName:nickname===cfg.name})
+  }catch{sessionKey='';loginPlayer();$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
  },true)
  button(article,'뒤로',close)
 }
-async function ranking(op,data={},multi=false){
+async function ranking(op,data={}){
  const seq=++requestSeq
- popup(multi?'멀티플레이 로그인':'솔로 게임',op==='finish'?'기록 저장 중…':'연결 중…')
+ popup('솔로 게임',op==='finish'?'기록 저장 중…':'연결 중…')
  try{
-  const res=await fetch('/api/solo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:sessionKey,combined,op,issueSession:op==="login"&&!gameSession,...data}),signal:AbortSignal.timeout(12000)})
+  const res=await fetch('/api/solo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:sessionKey,combined,op,...data}),signal:AbortSignal.timeout(12000)})
   const d=await res.json()
   if(seq!==requestSeq||modal.hidden)return
   if(res.status===409){popup('저장 상태 확인','이미 제출했거나 도전 시간이 만료되었습니다. 최고 기록을 확인하세요.');button(article,'기록 확인',loginSolo,true);return}
   if(!res.ok)throw Error()
-  if(d.session)gameSession=d.session
-  if(d.nickname)publicPlayer=d.nickname
-  if(multi){
-   if(gameSession)return showRooms()
-   sessionKey='';return loginPlayer(true)
-  }
   if(op==='begin')return beginChallenge(combined?'종합':'bat',d.ticket)
   const parts=combined&&data.swings?totalParts(data.swings):null
   const score=parts?parts.reduce((a,b)=>a+b):data.swings?.reduce((a,n)=>a+hitPoints(n),0)
@@ -1785,7 +1797,7 @@ async function ranking(op,data={},multi=false){
  }catch{
   if(seq!==requestSeq||modal.hidden)return
   popup('연결 실패','서버 연결을 확인하고 다시 시도하세요.')
-  button(article,'다시 시도',()=>ranking(op,data,multi),true);button(article,'메인 화면',logoutGame)
+  button(article,'다시 시도',()=>ranking(op,data),true);button(article,'메인 화면',logoutGame)
  }
 }
 function grade(s){return s>=900?'S':s>=800?'A':s>=700?'B':s>=600?'C':s>=500?'D':'F'}
@@ -1803,7 +1815,7 @@ function watchGame(code){
  }
  function open(){
   if(watching!==w)return
-  const ws=w.sock=new WebSocket(wsURL({code,k:w.key,op:'watch'}),['gl-v1','gl.'+gameSession])
+  const ws=w.sock=new WebSocket(wsURL({code,k:w.key,op:'watch'}),['gl-v1'])
   let opened=false
   ws.onopen=()=>{opened=true;w.error=false;w.failures=0}
   ws.onmessage=e=>{
@@ -1837,7 +1849,7 @@ function watchGame(code){
    if(e.code===4401){stopWatch();return expireLogin()}
    if(e.code===4404||e.code===4410||e.code===4400){stopWatch();return}
    w.error=true;w.failures=(w.failures||0)+1
-   if(!opened)fetch('/api/rooms',{headers:gameHeaders(),cache:'no-store'}).then(res=>{if(res.status===401&&watching===w){stopWatch();expireLogin()}}).catch(()=>{})
+   if(!opened)fetch('/api/rooms',{cache:'no-store'}).then(res=>{if(res.status===401&&watching===w){stopWatch();expireLogin()}}).catch(()=>{})
    w.timer=setTimeout(open,min(1500,200*2**min(3,w.failures-1)))
   }
   // Keep the connection warm through idle proxies.

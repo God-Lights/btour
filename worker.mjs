@@ -2,26 +2,52 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-contro
 async function digest(value){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('')
 }
+const GL_ACCOUNT='https://account.officialgl.com'
+const verified=new Map()
+// Multiplayer identity comes from GL Account. The gl_session cookie is checked server-side with the service key.
+// Returns the user, null when logged out, or undefined when GL Account cannot be reached.
+async function glUser(req,env){
+ const token=/(?:^|;\s*)gl_session=([^;\s]+)/.exec(req.headers.get('Cookie')||'')?.[1]
+ if(!token||!env.GL_ACCOUNT_KEY)return null
+ const id=await digest(token),hit=verified.get(id),now=Date.now()
+ if(hit&&hit.until>now)return hit.user
+ verified.delete(id)
+ let res
+ try{
+  res=await fetch(GL_ACCOUNT+'/api/internal/verify-session',{method:'POST',headers:{Authorization:'Bearer '+env.GL_ACCOUNT_KEY,'content-type':'application/json'},body:JSON.stringify({token}),signal:AbortSignal.timeout(5000)})
+ }catch{return undefined}
+ if(res.status===401)return null
+ if(!res.ok)return undefined
+ const user=(await res.json().catch(()=>null))?.user
+ if(!user||!/^[0-9a-f-]{36}$/i.test(user.id||''))return undefined
+ if(verified.size>500)for(const [k,v] of verified)if(v.until<=now)verified.delete(k)
+ verified.set(id,{user,until:now+45000})
+ return user
+}
+// Display name shown to other players: GL nickname reduced to the characters the game already allows.
+export function playerName(user){
+ const name=String(user.nickname||user.username||'').normalize().replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 _-]/gu,'').trim().slice(0,10).trim()
+ return /[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z]/u.test(name)?name:'선수'
+}
+const isAdmin=(user,env)=>String(env.ADMIN_USER_IDS||'').split(',').map(s=>s.trim()).filter(Boolean).includes(user.id)
+async function who(req,env){
+ const user=await glUser(req,env)
+ return user===undefined?reply({},503):user===null?reply({},401):user
+}
 export default {async fetch(req,env){
  const url=new URL(req.url)
  if(url.pathname==="/api/solo")return soloAPI(req,env.DB)
- // Real-time channel. The session secret travels in the WebSocket subprotocol, never in the URL.
+ // Real-time channel. Same-origin only, because the login is a cookie.
  if(url.pathname==='/api/ws')return socket(req,env,url)
- if(['/api/rooms','/api/logout'].includes(url.pathname)){
-  const secret=req.headers.get('X-Game-Session')
-  if(!/^[a-f0-9]{64}$/.test(secret||''))return reply({},401)
-  const token=await digest(secret)
-  if(url.pathname==='/api/logout'&&req.method==='POST'){
-   await env.DB.prepare('DELETE FROM game_sessions WHERE token=?').bind(token).run()
-   return reply({})
-  }
-  const profile=await env.DB.prepare('SELECT nickname FROM game_sessions JOIN display_names USING(owner) WHERE token=? AND expires>?').bind(token,Date.now()).first()
-  if(!profile)return reply({},401)
-  if(req.method==='GET'){
-   // The rooms table is a lobby index kept by each Room object. No JSON scans.
-   const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
-   return reply({nickname:profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
-  }
+ if(url.pathname==='/api/me'||url.pathname==='/api/rooms'){
+  if(req.method!=='GET')return reply({},405)
+  const user=await who(req,env)
+  if(user instanceof Response)return user
+  const nickname=playerName(user)
+  if(url.pathname==='/api/me')return reply({nickname,admin:isAdmin(user,env)})
+  // The rooms table is a lobby index kept by each Room object. No JSON scans.
+  const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
+  return reply({nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
  }
  if(url.pathname.startsWith('/api/'))return reply({},404)
  let file=assets[url.pathname==='/'?'/index.html':url.pathname]
@@ -32,18 +58,16 @@ export default {async fetch(req,env){
 async function socket(req,env,url){
  if(req.headers.get('Upgrade')!=='websocket')return new Response('expected websocket',{status:426})
  const origin=req.headers.get('Origin')
- if(origin&&new URL(origin).host!==url.host)return new Response('forbidden',{status:403})
- const secret=(req.headers.get('Sec-WebSocket-Protocol')||'').split(',').map(s=>s.trim()).find(s=>s.startsWith('gl.'))?.slice(3)
+ // Browsers always send Origin on WebSocket handshakes. A cookie login makes this check mandatory.
+ if(!origin||new URL(origin).host!==url.host)return new Response('forbidden',{status:403})
  const code=url.searchParams.get('code'),k=url.searchParams.get('k'),op=url.searchParams.get('op')
- if(!/^[a-f0-9]{64}$/.test(secret||''))return reply({},401)
  if(!/^[A-Z0-9]{8}$/.test(code||'')||!/^[a-f0-9]{32}$/.test(k||'')||!['create','join','watch'].includes(op))return reply({},400)
- const token=await digest(secret),now=Date.now()
- const profile=await env.DB.prepare('SELECT nickname,owner,expires FROM game_sessions JOIN display_names USING(owner) WHERE token=? AND expires>?').bind(token,now).first()
- if(!profile)return reply({},401)
- // Bind the tab key to the authenticated session, so a leaked key is useless to anyone else.
- const key=(await digest(token+':'+code+':'+k)).slice(0,32)
- const headers=new Headers({Upgrade:'websocket','X-Room-Op':op,'X-Room-Code':code,'X-Room-Key':key,'X-Room-Owner':profile.owner,
-  'X-Room-Nick':encodeURIComponent(profile.nickname),'X-Room-Exp':String(profile.expires),
+ const user=await who(req,env)
+ if(user instanceof Response)return user
+ // Bind the tab key to the account, so a leaked key is useless to anyone else.
+ const key=(await digest(user.id+':'+code+':'+k)).slice(0,32)
+ const headers=new Headers({Upgrade:'websocket','X-Room-Op':op,'X-Room-Code':code,'X-Room-Key':key,'X-Room-Owner':user.id,
+  'X-Room-Nick':encodeURIComponent(playerName(user)),'X-Room-Exp':String(Date.now()+6*3600000),
   'X-Room-Title':encodeURIComponent((url.searchParams.get('title')||'').slice(0,60)),'X-Room-Listed':url.searchParams.get('listed')==='1'?'1':'0'})
  // Players are in Korea; keep each room's object in Asia-Pacific.
  const stub=env.ROOMS.get(env.ROOMS.idFromName(code),{locationHint:'apac'})
@@ -54,7 +78,7 @@ async function socket(req,env,url){
 
 async function soloAPI(req,db){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return reply({},405)
- const {key,op,ticket,swings,combined=false,nickname,keepName,issueSession}=await req.json().catch(()=>null)||{}
+ const {key,op,ticket,swings,combined=false,nickname,keepName}=await req.json().catch(()=>null)||{}
  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return reply({},400)
  const owner=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),x=>x.toString(16).padStart(2,'0')).join('')
  const q=(s,...a)=>db.prepare(combined===true?s.replace(/\bsolo\b/g,"combined"):s).bind(...a),now=Date.now()
@@ -85,11 +109,5 @@ async function soloAPI(req,db){
  if(!me)return reply({},403)
  const {results}=await q('SELECT player,best,nickname FROM solo LEFT JOIN display_names USING(owner) WHERE best IS NOT NULL ORDER BY best DESC,achieved,player LIMIT ?',20).all()
  const rank=me.best===null?null:(await q('SELECT count(*)+1 AS n FROM solo WHERE best>?',me.best).first()).n
- let session
- if(op==='login'&&issueSession===true&&validNickname(me.nickname)){
-  session=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
-  await db.prepare('DELETE FROM game_sessions WHERE expires<=?').bind(now).run()
-  await db.prepare('INSERT INTO game_sessions(token,owner,expires) VALUES(?,?,?)').bind(await digest(session),owner,now+12*3600000).run()
- }
- return reply({...me,rank,rows:results,session})
+ return reply({...me,rank,rows:results})
 }
