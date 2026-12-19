@@ -31,6 +31,17 @@ location.href='https://btour.officialgl.com/';expireLogin()
 assert.equal(glUser,null);assert.equal(location.href,'https://btour.officialgl.com/');assert(labels().includes('GL Account로 로그인'))
 // 6. Solo play keeps its own login and never asks GL Account.
 requests=[];fresh();loginSolo();assert.equal(requests.length,0)
+// 7. Base verdicts: each call is announced once, however many states carry the same call list.
+{
+ calls.length=0;safeTime=0
+ const state=list=>({t:'s',rev:5,phase:'race',event:[],calls:list,slot:0,players:[{p:[0,0,51,0],t:1,b:list.length,active:true}],serverTime:1,changed:1,hr:false,online:true,host:true})
+ room={code:'TESTROOM',rev:-1,players:[],sock:{readyState:1,send(){}}}
+ applyRoom(room,state([[1,1,1]]));assert.equal(calls.length,0,'calls already on the board when joining are not replayed')
+ const all=[[2,1,2],[3,1,3],[4,1,4]]
+ for(let n=1;n<=3;n++){applyRoom(room,state([[1,1,1],...all.slice(0,n)]));applyRoom(room,state([[1,1,1],...all.slice(0,n)]))}
+ assert.equal(calls.length,3,'one announcement per base');assert(new Set(calls).size===3)
+ room=null
+}
 console.log('GL login screen: button only, no auto redirect, outage retry, lobby, expiry, solo untouched OK')
 process.exit(0)
 }
