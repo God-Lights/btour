@@ -276,7 +276,7 @@ for(let a of [PI]){
 mountBoard(scoreboard,a,97,24.3,25,9.7,1.5)
 panel(brand,96,30.2,a,25,2)
 }
-mountBoard(counts,0,85.94,13.7,12,1.5,.24)
+mountBoard(counts,0,85.94,15.6,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
 let wing=texture(960,580,c=>{
 let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
@@ -349,7 +349,7 @@ ring('#ffbc14',69,7,.22,14,.22,s*1.835)
 for(let i=0;i<36;i++){
 let a=i*step+.085;if(gap(a)||blind(a))continue
 ring('#384050',87,tier(13,a)+.6,11,1.4,.4,a)
-if(i%12===0){ring(wine,87,tier(13,a)+1.38,10,2.7,1.1,a);panel(sign(i%2?'SNACK BAR':'TEAM STORE',wine,'white',512,66),86.36,tier(13,a)+1.62,a,9,1.2)}
+if(i%12===0&&i!==0){ring(wine,87,tier(13,a)+1.38,10,2.7,1.1,a);panel(sign(i%2?'SNACK BAR':'TEAM STORE',wine,'white',512,66),86.36,tier(13,a)+1.62,a,9,1.2)}
 }
 // Split large seat and truss batches so Three can cull unseen sectors.
 for(const c in batches){
