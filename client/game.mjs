@@ -831,7 +831,9 @@ function resolveDefense(){
   const [PX,PZ]=bases[a.to-1],back=hypot(x-PX,z-PZ)
   const toward=a.rx===undefined?0:((x-a.rx)*(PX-x)+(z-a.rz)*(PZ-z))/max(.1,back)
   a.rx=x;a.rz=z
-  if(back>bag()+.4&&distance>1.8&&toward>.012&&y<.28){
+  // Only a runner between the two bags can be run down; one who overran the previous base (as at first base) just walks back.
+  const sx=X-PX,sz=Z-PZ,along=((x-PX)*sx+(z-PZ)*sz)/(sx*sx+sz*sz)
+  if(back>bag()+.4&&distance>1.8&&along>.08&&toward>.012&&y<.28){
    a.stage='rundown';a.clock=0;a.air=0;a.mate=defense[a.to];a.mpost=1
    a.posts=[bases[a.to],bases[a.to-1]]
    return
