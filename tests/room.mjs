@@ -79,7 +79,33 @@ act.n=0
  assert.equal(b.last('s').players[1].b,4);assert.equal(b.last('s').phase,'race')
  act(go,a,'base',[1],[19.4,0,31.6,0]);act(go,a,'base',[2],[0,0,12.2,0]);act(go,a,'base',[3],[-19.4,0,31.6,0]);act(go,a,'base',[4],[0,0,51,0])
  assert.equal(a.last('s').phase,'raceEnd')
- console.log('pitch rules, hit, stale revision, race base order and finish OK')
+ // Duel: roles swap every at-bat; the batter is timed from contact to home.
+ {
+  const {ctx,room,go}=await setup()
+  const a=connect(room,ctx,{id:1,op:'create'}),b=connect(room,ctx,{id:2})
+  const side=()=>[a,b].map(w=>w.last('s'))
+  const bat=(who,pitcher)=>{
+   act(go,pitcher,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(go,who,'hit',[0,1,51,0,5,-20])
+  }
+  act(go,a,'duel');assert.equal(a.last('s').phase,'ready');assert.deepEqual(a.last('s').duel.t,[[],[]])
+  bat(b,a);const t0=clock
+  act(go,b,'base',[1],[19.4,0,31.6,0]);act(go,b,'base',[2],[0,0,12.2,0]);act(go,b,'base',[3],[-19.4,0,31.6,0])
+  clock=t0+9000;act(go,b,'base',[4],[0,0,51,0])
+  assert.equal(a.last('s').phase,'duelEnd');assert.deepEqual(a.last('s').duel.t,[[],[9000]])
+  clock+=4100;await room.alarm()
+  assert.equal(a.last('s').phase,'ready');assert.equal(a.last('s').slot,1,'roles swapped: a now bats')
+  bat(a,b);act(go,b,'out');assert.equal(b.last('s').phase,'duelEnd');assert.deepEqual(b.last('s').duel.t,[[9000],[null]],'a failed to score')
+  clock+=4100;await room.alarm()
+  for(let k=2;k<6;k++){
+   const pitcher=side()[0].slot===0?a:b,batter=pitcher===a?b:a
+   for(let n=0;n<3;n++)act(go,pitcher,'pitch',[1,1,.5,.5],[0,0,32.6,0]),act(go,batter,'miss',[1])
+   assert.equal(a.last('s').phase,'duelEnd');clock+=4100;await room.alarm()
+  }
+  assert.equal(a.last('s').phase,'duelDone');assert.equal(a.last('s').duel.n,6)
+  act(go,a,'swap');assert.equal(a.last('s').phase,'duelDone','no manual swap during a duel')
+  act(go,a,'duel');assert.equal(a.last('s').duel,null,'host can stop the duel')
+ }
+ console.log('pitch rules, hit, stale revision, race base order and finish and duel OK')
 }
 // --- leaving, disconnect grace, host closing, expiry
 {
