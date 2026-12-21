@@ -120,7 +120,7 @@ export default {async fetch(req,env){
   if(s instanceof Response)return s
   // The rooms table is a lobby index kept by each Room object. No JSON scans.
   const {results}=await env.DB.prepare('SELECT code,title,phase,occupants FROM rooms WHERE listed=1 AND host_on=1 AND updated>? ORDER BY updated DESC LIMIT 100').bind(Date.now()-30000).all()
-  return reply({nickname:s.profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=6)-(b.occupants>=6)||a.code.localeCompare(b.code))})
+  return reply({nickname:s.profile.nickname,rooms:results.sort((a,b)=>(a.occupants>=2)-(b.occupants>=2)||a.code.localeCompare(b.code))})
  }
  if(url.pathname==='/api/club')return clubAPI(req,env,url)
  if(url.pathname==='/api/visit'){
