@@ -69,43 +69,52 @@ act.n=0
    if(k<3){assert.deepEqual(s.count,[0,k]);assert.equal(s.res,null)}else{assert.equal(s.res,'K');assert.deepEqual(s.count,[0,0],'strikeout clears the count')}
   }
  }
- // Race: bases must be touched in order and near the bag.
- act(go,a,'reset')
- act(go,a,'race');assert.equal(a.last('s').phase,'race')
+ // Bases must be touched in order and near the bag.
  act(go,b,'base',[2],[0,0,12.2,0]);assert.equal(b.last('s').calls.length,0,'out of order')
  act(go,b,'base',[1],[10,0,10,0]);assert.equal(b.last('s').calls.length,0,'too far from the bag')
+ act(go,a,'base',[1],[19.4,0,31.6,0]);assert.equal(b.last('s').calls.length,0,'only the batter runs')
  act(go,b,'base',[1],[19.4,0,31.6,0]);assert.deepEqual(b.last('s').calls.map(c=>c.slice(1)),[[2,1]])
- act(go,b,'base',[2],[0,0,12.2,0]);act(go,b,'base',[3],[-19.4,0,31.6,0]);act(go,b,'base',[4],[0,0,51,0])
- assert.equal(b.last('s').players[1].b,4);assert.equal(b.last('s').phase,'race')
- act(go,a,'base',[1],[19.4,0,31.6,0]);act(go,a,'base',[2],[0,0,12.2,0]);act(go,a,'base',[3],[-19.4,0,31.6,0]);act(go,a,'base',[4],[0,0,51,0])
- assert.equal(a.last('s').phase,'raceEnd')
- // Duel: roles swap every at-bat; the batter is timed from contact to home.
+ // Baserunning race: players bat in turn, runners stay on base between at-bats, and the first one home wins.
  {
-  const {ctx,room,go}=await setup()
-  const a=connect(room,ctx,{id:1,op:'create'}),b=connect(room,ctx,{id:2})
-  const side=()=>[a,b].map(w=>w.last('s'))
-  const bat=(who,pitcher)=>{
-   act(go,pitcher,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(go,who,'hit',[0,1,51,0,5,-20])
+  const BAG=[[19.4,0,31.6,0],[0,0,12.2,0],[-19.4,0,31.6,0],[0,0,51,0]]
+  const start=async()=>{
+   const {ctx,room,go}=await setup()
+   const a=connect(room,ctx,{id:1,op:'create'}),b=connect(room,ctx,{id:2})
+   act(go,a,'duel')
+   const s=()=>a.last('s'),roles=()=>s().slot===0?[a,b]:[b,a]
+   return {room,a,b,s,go,roles,
+    hit:(v=[0,1,50,0,3,-20])=>{const [p,q]=roles();act(go,p,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(go,q,'hit',v);assert.equal(s().phase,'hit')},
+    run:n=>{const q=roles()[1];for(let k=1;k<=n;k++)act(go,q,'base',[k],BAG[k-1])},
+    stop:()=>act(go,roles()[1],'stop'),field:fly=>act(go,roles()[0],'out',[+fly]),
+    next:async()=>{clock+=4100;await room.alarm();assert.equal(s().phase,'ready')},
+    // bases of [a, b] whatever their current slots
+    at:()=>s().slot===0?s().duel.at:[...s().duel.at].reverse()}
   }
-  act(go,a,'duel');assert.equal(a.last('s').phase,'ready');assert.deepEqual(a.last('s').duel.t,[[],[]])
-  bat(b,a);const t0=clock
-  act(go,b,'base',[1],[19.4,0,31.6,0]);act(go,b,'base',[2],[0,0,12.2,0]);act(go,b,'base',[3],[-19.4,0,31.6,0])
-  clock=t0+9000;act(go,b,'base',[4],[0,0,51,0])
-  assert.equal(a.last('s').phase,'duelEnd');assert.deepEqual(a.last('s').duel.t,[[],[9000]])
-  clock+=4100;await room.alarm()
-  assert.equal(a.last('s').phase,'ready');assert.equal(a.last('s').slot,1,'roles swapped: a now bats')
-  bat(a,b);act(go,b,'out');assert.equal(b.last('s').phase,'duelEnd');assert.deepEqual(b.last('s').duel.t,[[9000],[null]],'a failed to score')
-  clock+=4100;await room.alarm()
-  for(let k=2;k<6;k++){
-   const pitcher=side()[0].slot===0?a:b,batter=pitcher===a?b:a
-   for(let n=0;n<3;n++)act(go,pitcher,'pitch',[1,1,.5,.5],[0,0,32.6,0]),act(go,batter,'miss',[1])
-   assert.equal(a.last('s').phase,'duelEnd');clock+=4100;await room.alarm()
-  }
-  assert.equal(a.last('s').phase,'duelDone');assert.equal(a.last('s').duel.n,6)
-  act(go,a,'swap');assert.equal(a.last('s').phase,'duelDone','no manual swap during a duel')
-  act(go,a,'duel');assert.equal(a.last('s').duel,null,'host can stop the duel')
+  const g=await start()
+  assert.deepEqual(g.at(),[0,0])
+  g.hit();g.run(1);g.stop();assert.deepEqual(g.s().event,[1,0,1]);assert.deepEqual(g.at(),[0,1],'b singles')
+  await g.next();assert.equal(g.s().slot,1,'a bats next')
+  act(g.go,g.a,'swap');assert.equal(g.s().slot,1,'no manual swap during a race')
+  g.hit();g.run(1);g.field(true);assert.deepEqual(g.s().event,[0,0,0],'a caught fly takes nothing')
+  await g.next()
+  g.hit();g.run(2);g.field(false);assert.deepEqual(g.s().event,[1,1,3],'a double moves the runner from first to third');assert.deepEqual(g.at(),[0,3])
+  await g.next()
+  g.hit();g.field(false);assert.deepEqual(g.s().event,[0,0,0],'fielded before first base')
+  await g.next()
+  g.hit();g.run(1);assert.equal(g.s().phase,'duelDone','the runner on third scores on a single');assert.deepEqual(g.s().event,[1,3,4])
+  act(g.go,g.a,'duel');assert.equal(g.s().phase,'ready');assert.deepEqual(g.at(),[0,0]);assert.equal(g.s().slot,1,'the loser bats first in a rematch')
+  // strikeout, walk, home run
+  for(let n=0;n<3;n++){const [p,q]=g.roles();act(g.go,p,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(g.go,q,'miss',[1])}
+  assert.deepEqual(g.s().event,[3,0,0])
+  await g.next()
+  g.hit([0,1,50,0,24,-38]);assert.equal(g.s().phase,'hit');clock+=9000;await g.room.alarm()
+  assert.equal(g.s().phase,'duelDone');assert.deepEqual(g.s().event,[2,0,4],'a home run wins at once')
+  act(g.go,g.a,'reset');assert.equal(g.s().duel,null,'reset ends the race')
+  // an at-bat nobody finishes ends by itself
+  act(g.go,g.a,'duel');g.hit();g.run(1);clock+=46000;await g.room.alarm();assert.deepEqual(g.s().event,[1,0,1])
+  act(g.go,g.a,'duel');assert.equal(g.s().duel,null,'the host can stop the race')
  }
- console.log('pitch rules, hit, stale revision, race base order and finish and duel OK')
+ console.log('pitch rules, hit, stale revision, base order and baserunning race OK')
 }
 // --- leaving, disconnect grace, host closing, expiry
 {

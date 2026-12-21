@@ -2,8 +2,10 @@
 // Rules are unchanged from the former D1 implementation. Only the transport and storage differ.
 // Positions are relayed from memory. Gameplay state (g) is persisted without waiting for confirmation.
 const GRACE=30000,HEARTBEAT=10000,MAX_WATCHERS=40
-const OPS=new Set(['leave','race','reset','swap','pitch','hit','miss','out','stop','base','duel'])
-const DUEL={turns:6,gap:4000,stall:45000}
+const OPS=new Set(['leave','reset','swap','pitch','hit','miss','out','stop','base','duel'])
+const DUEL={gap:4000,stall:45000}
+// How an at-bat ended, as sent to the clients.
+const PLAY={out:0,run:1,hr:2,K:3,BB:4,double:5}
 const poseOK=a=>Array.isArray(a)&&a.length<=8&&a.every(n=>Number.isFinite(n)&&Math.abs(n)<500)
 const open=ws=>ws.readyState===1
 
@@ -11,7 +13,11 @@ export class Room{
  constructor(ctx,env){
   this.ctx=ctx;this.env=env;this.g=null;this.pos=new Map();this.meta=new WeakMap()
   this.registry={sig:'',at:0};this.idleSince=0
-  this.ready=ctx.blockConcurrencyWhile(async()=>{this.g=(await ctx.storage.get('g'))||null})
+  this.ready=ctx.blockConcurrencyWhile(async()=>{
+   const g=this.g=(await ctx.storage.get('g'))||null
+   // A room saved by an older version may be in a mode that no longer exists.
+   if(g&&(g.duel&&!g.duel.at||['race','raceEnd'].includes(g.phase))){g.duel=null;this.reset(Date.now())}
+  })
  }
  async fetch(req){
   if(req.headers.get('Upgrade')!=='websocket')return new Response('expected websocket',{status:426})
@@ -72,7 +78,7 @@ export class Room{
     // Only the pitcher and the batter take part. Everyone else watches from the stands.
     if(g.ids.length>=2)return deny(4404,'full')
     g.users[info.key]={t:now,p:[],b:0,nickname:info.nick,number:info.number,team:info.team,owner:info.owner};g.ids.push(info.key)
-    if(g.ids.length===2&&g.phase!=='race')this.reset(now)
+    if(g.ids.length===2)this.reset(now)
    }
   }else return deny(4400,'op')
   const u=this.g.users[info.key]
@@ -93,12 +99,9 @@ export class Room{
   for(const k of [...g.ids])if(k!==g.host&&!this.connected(k)&&now-(g.users[k].off||g.users[k].t)>GRACE){this.remove(k,now);changed=true}
   if(g.duel){
    const d=g.duel
-   if(d.open&&g.phase==='hit'&&(g.hrAt&&now>=g.hrAt||now-g.hitAt>DUEL.stall)){this.duelEnd(now,g.hrAt&&now>=g.hrAt?g.hrAt-g.hitAt:null);changed=true}
-   else if(g.phase==='duelEnd'&&now>=d.next){
-    if(d.n>=DUEL.turns)this.phase('duelDone',[],now)
-    else{g.ids.push(g.ids.shift());this.reset(now);d.open=true}
-    changed=true
-   }
+   if(d.open&&g.phase==='hit'&&g.hrAt&&now>=g.hrAt){this.duelEnd(now,'hr',4);changed=true}
+   else if(d.open&&g.phase==='hit'&&now-g.hitAt>DUEL.stall){const b=g.users[g.ids[1]]?.b||0;this.duelEnd(now,b?'run':'out',b);changed=true}
+   else if(g.phase==='duelEnd'&&now>=d.next){g.ids.push(g.ids.shift());this.reset(now);d.open=true;changed=true}
   }
   if(g.phase==='hit'&&g.rule&&now>=g.rule.due&&['double','foul'].includes(g.rule.type)){
    const second=g.users[g.ids[1]]
@@ -106,6 +109,7 @@ export class Room{
    g.calls=[];this.phase(g.rule.type,[],now);changed=true
    // A foul is a strike until there are two.
    if(g.rule.type==='foul'){const c=g.count||(g.count=[0,0]);if(c[1]<2)c[1]++}
+   else this.duelEnd(now,'double',2)
   }
   return changed
  }
@@ -117,18 +121,21 @@ export class Room{
   if(p!=='pitch')g.count=[0,0]
   for(const u of Object.values(g.users))u.b=0
  }
- // Duel: the pitcher and the batter swap every at-bat. A batter is timed from contact to home, and the faster batter of each pair wins.
+ // Baserunning race. The two players bat in turn, and each keeps one runner on base between their own at-bats.
+ // The bases taken in an at-bat are added to that runner, and the first runner home wins.
  duelStart(now){
   const g=this.g
-  g.duel={n:0,open:true,next:0,t:{}}
-  for(const k of g.ids.slice(0,2))g.duel.t[k]=[]
+  // In a rematch the loser bats first.
+  if(g.phase==='duelDone')g.ids.push(g.ids.shift())
+  g.duel={n:0,open:true,next:0,at:{}}
   this.reset(now)
  }
- duelEnd(now,ms){
+ duelEnd(now,kind,bases){
   const g=this.g,d=g.duel,k=g.ids[1]
   if(!d?.open||!k)return
-  d.open=false;d.n++;d.next=now+DUEL.gap;(d.t[k]||(d.t[k]=[])).push(ms)
-  this.phase('duelEnd',[d.n,ms===null?-1:ms],now)
+  const from=d.at[k]||0,to=Math.min(4,from+bases)
+  d.at[k]=to;d.open=false;d.n++;d.next=now+DUEL.gap
+  this.phase(to===4?'duelDone':'duelEnd',[PLAY[kind],from,to],now)
  }
  remove(k,now){
   const g=this.g,i=g.ids.indexOf(k)
@@ -136,7 +143,7 @@ export class Room{
   g.ids.splice(i,1);delete g.users[k];this.pos.delete(k)
   if(i<2)g.duel=null
   for(const w of this.ctx.getWebSockets(k))try{w.close(1000,'left')}catch{}
-  if(i<2&&g.phase!=='race')this.reset(now)
+  if(i<2)this.reset(now)
  }
  // ---- messages ----
  webSocketMessage(ws,raw){
@@ -181,12 +188,11 @@ export class Room{
    u.p=pose;u.t=now
    this.pos.set(key,{p:pose,t:now});this.fan(JSON.stringify({t:'p',i,p:pose,s:now}),key)
    if(rev===g.rev){
-    if(host&&op==='race'&&ids.length>=2)this.reset(now,'race')
-    else if(host&&op==='duel'&&online&&!['hit','pitch'].includes(p)&&!g.duel)this.duelStart(now)
+    if(host&&op==='duel'&&online&&!['hit','pitch'].includes(p)&&(!g.duel||p==='duelDone'))this.duelStart(now)
     else if(host&&op==='duel'&&g.duel){g.duel=null;this.reset(now)}
-    else if(host&&op==='reset')this.reset(now)
-    else if(online&&op==='swap'&&!['hit','race','pitch','duelEnd','duelDone'].includes(p)&&!g.duel&&i<2){ids.push(ids.shift());this.reset(now)}
-    else if(online&&op==='pitch'&&i===0&&!['hit','race','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3)&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
+    else if(host&&op==='reset'){g.duel=null;this.reset(now)}
+    else if(online&&op==='swap'&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&!g.duel&&i<2){ids.push(ids.shift());this.reset(now)}
+    else if(online&&op==='pitch'&&i===0&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3)&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
      const rhythm=cadence(event[2],event[3],u.tempo)
      u.tempo=rhythm.tempo;this.reset(now,'pitch');g.event=[...locate([event[0],event[1],rhythm.error]),event[2]+event[3],event[4]||0]
     }
@@ -202,20 +208,24 @@ export class Room{
      const swung=!!event[0],pitch=g.event,c=g.count||(g.count=[0,0])
      this.phase('miss',[...pitch.slice(0,6),+swung],now)
      if(swung||inside(pitch))c[1]++;else c[0]++
-     if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0];this.duelEnd(now,null)}
+     if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0];this.duelEnd(now,g.res,g.res==='BB'?1:0)}
     }
-    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt){this.phase('out',[],now);this.duelEnd(now,null)}
-    else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type)){this.phase('end',[],now);this.duelEnd(now,null)}
-    else if(op==='base'&&(p==='race'||p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type))&&u.b<4&&event[0]===u.b+1){
+    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt){
+     // A caught fly is an out. A ball fielded off the ground stops the runner at the last base touched.
+     const b=event[0]?0:users[ids[1]].b
+     this.phase('out',[],now);this.duelEnd(now,b?'run':'out',b)
+    }
+    else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type)){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
+    else if(op==='base'&&p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type)&&u.b<4&&event[0]===u.b+1){
      const [X,Z]=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]][u.b]
      if(Math.hypot(pose[0]-X,pose[2]-Z)<=bagRadius(!!pose[4])&&pose[1]<.32){
       g.calls.push([++g.seq,i+1,++u.b]);g.calls=g.calls.slice(-30)
-      if(u.b===4&&p==='hit'){this.phase('end',[],now);this.duelEnd(now,now-g.hitAt)}
+      const home=g.duel?.open&&(g.duel.at[key]||0)+u.b>=4
+      if(u.b===4||home){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
      }
     }
    }
   }
-  if(g.phase==='race'&&ids.length&&ids.every(k=>users[k].b===4))this.phase('raceEnd',[],now)
   if(before!==JSON.stringify(g))this.commit(now)
   this.ack(ws,m.id)
  }
@@ -224,7 +234,7 @@ export class Room{
   const g=this.g,{ids,users}=g,slot=key==null?-1:ids.indexOf(key)
   return {
    t:'s',rev:g.rev,phase:g.phase,event:g.event,calls:g.calls,ruling:g.rule?.type,count:g.count||[0,0],res:g.res||null,title:g.title||'고척돔',listed:g.listed===true,
-   duel:g.duel?{n:g.duel.n,t:g.ids.slice(0,2).map(k=>g.duel.t[k]||[])}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
+   duel:g.duel?{n:g.duel.n,at:g.ids.slice(0,2).map(k=>g.duel.at[k]||0)}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
    online:ids.length>1&&ids.slice(0,2).every(k=>this.connected(k)),
    players:ids.map(k=>{
     const live=this.pos.get(k),src=live&&live.t>users[k].t?live:users[k]

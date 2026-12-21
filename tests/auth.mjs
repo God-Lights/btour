@@ -88,7 +88,7 @@ assert.equal(db.raw.prepare('SELECT count(*) n FROM profiles').get().n,2)
 const admin=await login({query:'&code=codeC',cookies:{}});assert.equal((await json(await call('/api/me',as(admin))))[1].admin,true)
 
 // --- lobby and sockets use the profile, not client data
-db.raw.prepare("INSERT INTO rooms VALUES('LIVE0001','공개',1,'ready',2,1,?),('PRIV0001','비공개',0,'ready',1,1,?),('GONE0001','호스트없음',1,'ready',1,0,?),('OLD00001','오래됨',1,'ready',1,1,?),('FULL0001','만원',1,'ready',6,1,?)").run(now,now,now,now-40000,now)
+db.raw.prepare("INSERT INTO rooms VALUES('LIVE0001','공개',1,'ready',1,1,?),('PRIV0001','비공개',0,'ready',1,1,?),('GONE0001','호스트없음',1,'ready',1,0,?),('OLD00001','오래됨',1,'ready',1,1,?),('FULL0001','만원',1,'ready',2,1,?)").run(now,now,now,now-40000,now)
 assert.equal((await call('/api/rooms')).status,401)
 const list=(await json(await call('/api/rooms',as(a))))[1];assert.deepEqual(list.rooms.map(r=>r.code),['LIVE0001','FULL0001']);assert.equal(list.nickname,'고척히어로')
 const k='a'.repeat(32),base='code=1234ABCD&k='+k+'&op=create&listed=1&title=%ED%85%8C%EC%8A%A4%ED%8A%B8'
