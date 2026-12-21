@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact} from './control.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -1200,6 +1200,20 @@ function send(op,event=[]){
  clearTimeout(r.ackTimer)
  r.ackTimer=setTimeout(()=>{if(r.pending===id)r.pending=0},2500)
 }
+// A fielded grounder is thrown to the next bag. The runner keeps going until the ball arrives.
+function tossStart(r,t){
+ r.tossAt={...t,age:min(.3,(r.rtt||0)/2000)}
+ collect();flight='defense'
+ tell(names[t.bag]+' 송구!'+(r.batter?'  달려요!':''),t.ms/1000)
+}
+function tossStep(dt){
+ const t=room.tossAt
+ if(!t||flight!=='defense')return
+ t.age+=dt
+ // The first part of the wait is picking the ball up.
+ const [X,Z]=bases[t.bag],air=t.ms/1000-.7,u=min(1,max(0,(t.age-.7)/air))
+ bp.set(t.x+(X-t.x)*u,1.3+4.9*air*air*u*(1-u),t.z+(Z-t.z)*u)
+}
 function applyRoom(r,d){
  let initial=r.rev<0,changed=r.rev!==d.rev,swap=r.slot!==d.slot
  Object.assign(r,d,{longFly:changed?d.phase==='hit'&&!!clearance(d.event):r.longFly,pitcher:d.slot===0,batter:d.slot===1})
@@ -1223,6 +1237,8 @@ function applyRoom(r,d){
   else{onRubber();[x,z]=[[14,28],[-14,28],[11,5],[-11,5]][d.slot-2];y=0;yaw=atan2(x,z-51)}
  }
  if(initial)dressLocal(glUser?.profile)
+ if(d.toss&&!r.tossAt)tossStart(r,d.toss)
+ else if(!d.toss)r.tossAt=null
  if(d.hr&&!r.hrShown){r.hrShown=true;homeRun()}
  if(!changed)return
  if(beatStart!==null)close()
@@ -1242,7 +1258,7 @@ function applyRoom(r,d){
   tell(duelResult(d),d.phase==='duelDone'?6:3.6)
  }else if(['end','miss','out'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false
-  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'캐치 아웃!'}[d.phase],2)
+  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'아웃!'}[d.phase],2)
  }
 }
 // ---- WebSocket transport: one socket per room, server pushes state and positions ----
@@ -1333,7 +1349,7 @@ function leave(notify=true){
 }
 function lobby(){
  if(room){
-  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치<br>타자  좌클릭 스윙 · H 타구 변경(번트) · Q 배트 플립<br>R 또는 진루 버튼으로 다음 베이스까지 달려요. 주루 레이스는 번갈아 타석에 서고, 진루한 주자가 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이겨요.</p>')
+  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치<br>타자  좌클릭 스윙 · H 타구 변경(번트) · Q 배트 플립<br>R 또는 진루 버튼으로 다음 베이스까지 달려요. 주루 레이스는 번갈아 타석에 서고, 진루한 주자가 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이겨요. 땅볼은 잡힌 뒤에도 송구가 도착하기 전에 베이스를 밟으면 살아요.</p>')
   const roster=document.createElement('div')
   roster.className='roster'
   room.players.forEach((pl,i)=>{
@@ -1593,15 +1609,15 @@ function physics(dt){
  if(checkBallRule())break
  let dist=hypot(bp.x-x,bp.z-z),high=bp.y-y
  if(reach>i*h&&dist<1.85&&high>-.15&&high<(slide?1.4:2.38)&&(age>.24||incoming)){
- if(room)send('out',[+!bounced]);collect();reach=.21;tell('캐치 성공  ·  송구 가능');break
+ if(room)send('out',[+!bounced]);collect();reach=.21;tell(room&&bounced?'잡았다! 송구!':'캐치 성공  ·  송구 가능');break
  }
  if(inBox()&&inside(delivery)&&abs(bp.z-50.8)<.32&&swing>i*h&&swing-i*h<.35&&swing-i*h>.025&&flight==='pitch'){
  let timing=flight==='pitch'?(age+swing-(i+1)*h-.38+.15-pitchLength(delivery[6]))*12:bp.z-z+.65,angle=yaw+timing*.26-delivery[0]*.32
  let force=max(29,38.4-abs(timing)*13-abs(delivery[0])*4-abs(delivery[1]-1.08)*1.6)
- if(bunt){
- // A bunt deadens the ball: good timing drops it in front of the plate, poor timing pops it up or fouls it off.
- if(abs(timing)>.9)vel.set(-sin(angle)*3.5,6.5,-cos(angle)*3.5)
- else{let s=max(3.4,9.6-abs(timing)*6);vel.set(-sin(angle)*s,.7+.9*abs(timing),-cos(angle)*s)}
+ if(room&&(bunt||loft||abs(yaw%tau)<=.79||abs(yaw%tau)>=5.49)){
+ vel.fromArray(roomContact(bunt?'bunt':loft?'loft':'normal',timing,delivery,yaw))
+ }else if(bunt){
+ vel.fromArray(buntContact(timing,angle))
  }else if(loft){
  let distanceSpeed=max(4,42-abs(timing)*40)
  vel.set(-sin(angle)*distanceSpeed,38,-cos(angle)*distanceSpeed)
@@ -1614,12 +1630,8 @@ function physics(dt){
  }else if(!room&&abs(timing)>.74){
  let dir=timing*.25
  vel.set(-sin(dir)*24,15.4,-cos(dir)*24)
- }else if(room&&abs(timing)>.65){
- // Lower contact speed and launch angle on off-centre contact.
- let dir=timing*.053
- vel.set(-sin(dir)*16,5.85,-cos(dir)*16)
  }else vel.set(-sin(angle)*force,force*.47,-cos(angle)*force)
- if(!room){runMode=true;playAI={stage:'chase',clock:0,to:0,read:bunt?.85:.18}}else send('hit',[...bp.toArray(),...vel.toArray()])
+ if(!room){runMode=true;playAI={stage:'chase',clock:0,to:0,read:bunt?.6:.18}}else send('hit',[...bp.toArray(),...vel.toArray()])
  readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
  tell(bunt?(abs(timing)>.9?'번트 뜬공':'번트!'):abs(timing)<.6?'정타!':timing<0?'빠른 스윙':'늦은 스윙',.8)
  }
@@ -1949,7 +1961,7 @@ function update(dt){
 itemFrame()
 if(watching)return watchStep(dt)
 if(drill)runnerMotion(dt)
-if(room){smoothPeers(dt);rivalFlips(dt);raceRunners(room,dt)}
+if(room){smoothPeers(dt);rivalFlips(dt);raceRunners(room,dt);tossStep(dt)}
 let u=(+!!keys.KeyD-!!keys.KeyA)+dx,w=(+!!keys.KeyW-!!keys.KeyS)-dz,n=hypot(u,w),speed=(sprint||keys.ShiftLeft||keys.ShiftRight||hypot(dx,dz)>.86?10:4.7)*dt/max(1,n)
 lookBy((+!!keys.ArrowRight-!!keys.ArrowLeft)*dt*2,(+!!keys.ArrowDown-!!keys.ArrowUp)*dt*1.5)
 if(drill||challenge?.runner||challenge?.bat||challenge&&challenge.stage!=='live'){u=w=n=0}

@@ -3,6 +3,7 @@
 // Positions are relayed from memory. Gameplay state (g) is persisted without waiting for confirmation.
 const GRACE=30000,HEARTBEAT=10000,MAX_WATCHERS=40
 const OPS=new Set(['leave','reset','swap','pitch','hit','miss','out','stop','base','duel'])
+const TOSS_GRACE=120
 const DUEL={gap:4000,stall:45000}
 // How an at-bat ended, as sent to the clients.
 const PLAY={out:0,run:1,hr:2,K:3,BB:4,double:5}
@@ -103,6 +104,8 @@ export class Room{
    else if(d.open&&g.phase==='hit'&&now-g.hitAt>DUEL.stall){const b=g.users[g.ids[1]]?.b||0;this.duelEnd(now,b?'run':'out',b);changed=true}
    else if(g.phase==='duelEnd'&&now>=d.next){g.ids.push(g.ids.shift());this.reset(now);d.open=true;changed=true}
   }
+  // The runner gets a little grace for the trip of their last message.
+  if(g.phase==='hit'&&g.toss&&now>=g.toss.due+TOSS_GRACE){this.playOver(now);changed=true}
   if(g.phase==='hit'&&g.rule&&now>=g.rule.due&&['double','foul'].includes(g.rule.type)){
    const second=g.users[g.ids[1]]
    if(second)second.b=g.rule.type==='double'?2:0
@@ -113,7 +116,12 @@ export class Room{
   }
   return changed
  }
- phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data;g.res=null}
+ phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data;g.res=null;g.toss=null}
+ // The ball has beaten the runner to the next bag: the batter keeps the bases already touched.
+ playOver(now){
+  const b=this.g.users[this.g.ids[1]]?.b||0
+  this.phase(b?'end':'out',[],now);this.duelEnd(now,b?'run':'out',b)
+ }
  reset(now,p='ready'){
   const g=this.g
   this.phase(p,[],now);g.rule=null;g.hrAt=0;g.calls=[]
@@ -210,18 +218,22 @@ export class Room{
      if(swung||inside(pitch))c[1]++;else c[0]++
      if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0];this.duelEnd(now,g.res,g.res==='BB'?1:0)}
     }
-    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt){
-     // A caught fly is an out. A ball fielded off the ground stops the runner at the last base touched.
-     const b=event[0]?0:users[ids[1]].b
-     this.phase('out',[],now);this.duelEnd(now,b?'run':'out',b)
+    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt&&!g.toss){
+     // A caught fly is an out. A grounder is thrown to the next bag, and the runner may still beat the throw.
+     const b=users[ids[1]].b
+     if(event[0]){this.phase('out',[],now);this.duelEnd(now,'out',0)}
+     else{
+      if(g.rule?.type==='double')g.rule=null
+      g.toss={at:now,due:now+Math.round(throwTime(pose[0],pose[2],b)*1000),bag:b,x:pose[0],z:pose[2]}
+     }
     }
     else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type)){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
     else if(op==='base'&&p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type)&&u.b<4&&event[0]===u.b+1){
-     const [X,Z]=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]][u.b]
+     const [X,Z]=BAGS[u.b]
      if(Math.hypot(pose[0]-X,pose[2]-Z)<=bagRadius(!!pose[4])&&pose[1]<.32){
       g.calls.push([++g.seq,i+1,++u.b]);g.calls=g.calls.slice(-30)
       const home=g.duel?.open&&(g.duel.at[key]||0)+u.b>=4
-      if(u.b===4||home){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
+      if(u.b===4||home||g.toss){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
      }
     }
    }
@@ -234,7 +246,7 @@ export class Room{
   const g=this.g,{ids,users}=g,slot=key==null?-1:ids.indexOf(key)
   return {
    t:'s',rev:g.rev,phase:g.phase,event:g.event,calls:g.calls,ruling:g.rule?.type,count:g.count||[0,0],res:g.res||null,title:g.title||'고척돔',listed:g.listed===true,
-   duel:g.duel?{n:g.duel.n,at:g.ids.slice(0,2).map(k=>g.duel.at[k]||0)}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
+   toss:g.toss?{bag:g.toss.bag,x:g.toss.x,z:g.toss.z,ms:g.toss.due-g.toss.at}:null,duel:g.duel?{n:g.duel.n,at:g.ids.slice(0,2).map(k=>g.duel.at[k]||0)}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
    online:ids.length>1&&ids.slice(0,2).every(k=>this.connected(k)),
    players:ids.map(k=>{
     const live=this.pos.get(k),src=live&&live.t>users[k].t?live:users[k]
@@ -270,6 +282,7 @@ export class Room{
   if(g.hrAt>now)next=Math.min(next,g.hrAt)
   const due=g.duel?.open&&g.phase==='hit'?g.hitAt+DUEL.stall+1:g.phase==='duelEnd'?g.duel.next:0
   if(due>now)next=Math.min(next,due)
+  if(g.phase==='hit'&&g.toss)next=Math.min(next,g.toss.due+TOSS_GRACE)
   this.ctx.storage.setAlarm(Math.max(next,now+1)+1)
  }
  async alarm(){

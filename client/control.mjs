@@ -74,6 +74,30 @@ export function aimPoint(col,row){
 }
 export function bagRadius(sliding){return sliding?1.2:.9}
 
+// Multiplayer contact. `t` is the timing error in twelfths of a second (early is negative), `d` the pitch location.
+// One pitcher covers the whole field, so the curve below decides how many bases a ball is worth: a perfect swing
+// leaves the park, a good one finds the gaps, a fair one drops in for a single and a poor one is an infield out.
+const CONTACT=[[0,38.4,18],[.07,36.5,17],[.09,28,9],[.25,24,6.5],[.45,21,4.4],[.7,18,1.5],[.9,14,-1],[1,7,12],[1.61,5,13]]
+export function roomContact(mode,t,d,yaw=0){
+ const a=Math.abs(t),cost=Math.abs(d[0])*4+Math.abs(d[1]-1.08)*1.6
+ const send=(angle,speed,up)=>[-Math.sin(angle)*speed,up,-Math.cos(angle)*speed]
+ if(mode==='bunt')return buntContact(t,yaw+t*.8-d[0]*.32)
+ // All or nothing: out of the park, or a long fly that the pitcher can run under.
+ if(mode==='loft')return send(yaw+t*.26-d[0]*.32,Math.max(4,23.5-a*34-cost),30)
+ if(a>1.61)return send(Math.sign(t)*.97,24,8)
+ let i=1
+ while(i<CONTACT.length-1&&a>CONTACT[i][0])i++
+ const [p,n]=[CONTACT[i-1],CONTACT[i]],u=(a-p[0])/(n[0]-p[0])
+ return send(yaw+t*.75-d[0]*.32,p[1]+(n[1]-p[1])*u-cost,p[2]+(n[2]-p[2])*u)
+}
+// The better the timing, the deader the bunt. Poor timing pushes it hard at a fielder or pops it up.
+export function buntContact(t,angle){
+ const a=Math.abs(t),speed=a>.9?3.5:4.2+a*7
+ return [-Math.sin(angle)*speed,a>.9?6.5:.6+.9*a,-Math.cos(angle)*speed]
+}
+export const BAGS=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]]
+// Seconds from picking up a grounder at (x,z) until the throw reaches the bag.
+export function throwTime(x,z,bag){return .7+Math.hypot(x-BAGS[bag][0],z-BAGS[bag][1])/32}
 export function hitPoints(ms){
  if(ms===null)return 0
  const d=Math.abs(ms)
