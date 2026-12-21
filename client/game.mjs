@@ -629,7 +629,7 @@ function takeBox(){
 function onRubber(){
  clearSports();tour=-1;x=0;z=32.6;y=.27;yaw=PI;v=0;pitch=-.12;third=false;mode('play')
 }
-let ruling=null,loft=false,tagStart=null
+let ruling=null,loft=false,bunt=false,tagStart=null
 function bag(){return bagRadius(slide>0||drill?.dash>0)}
 function judge(text){
  $('#safe').textContent=text;$('#safe').hidden=false;safeTime=2.2
@@ -674,7 +674,9 @@ function checkBallRule(){
  return false
 }
 function toggleLoft(){
- if(!drill&&inBox()&&(!room||room.batter))loft=!loft
+ if(drill||!inBox()||room&&!room.batter)return
+ // normal -> high -> bunt -> normal
+ if(bunt){bunt=false}else if(loft){loft=false;bunt=true}else loft=true
 }
 $('#loft').onclick=toggleLoft
 function ruleGuide(){
@@ -1591,7 +1593,11 @@ function physics(dt){
  if(inBox()&&inside(delivery)&&abs(bp.z-50.8)<.32&&swing>i*h&&swing-i*h<.35&&swing-i*h>.025&&flight==='pitch'){
  let timing=flight==='pitch'?(age+swing-(i+1)*h-.38+.15-pitchLength(delivery[6]))*12:bp.z-z+.65,angle=yaw+timing*.26-delivery[0]*.32
  let force=max(29,38.4-abs(timing)*13-abs(delivery[0])*4-abs(delivery[1]-1.08)*1.6)
- if(loft){
+ if(bunt){
+ // A bunt deadens the ball: good timing drops it in front of the plate, poor timing pops it up or fouls it off.
+ if(abs(timing)>.9)vel.set(-sin(angle)*3.5,6.5,-cos(angle)*3.5)
+ else{let s=max(3.4,9.6-abs(timing)*6);vel.set(-sin(angle)*s,.7+.9*abs(timing),-cos(angle)*s)}
+ }else if(loft){
  let distanceSpeed=max(4,42-abs(timing)*40)
  vel.set(-sin(angle)*distanceSpeed,38,-cos(angle)*distanceSpeed)
  }else if(abs(timing)>1.61||abs(yaw%tau)>.79&&abs(yaw%tau)<5.49){
@@ -1610,7 +1616,7 @@ function physics(dt){
  }else vel.set(-sin(angle)*force,force*.47,-cos(angle)*force)
  if(!room){runMode=true;playAI={stage:'chase',clock:0,to:0}}else send('hit',[...bp.toArray(),...vel.toArray()])
  readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
- tell(abs(timing)<.6?'정타!':timing<0?'빠른 스윙':'늦은 스윙',.8)
+ tell(bunt?(abs(timing)>.9?'번트 뜬공':'번트!'):abs(timing)<.6?'정타!':timing<0?'빠른 스윙':'늦은 스윙',.8)
  }
  if(incoming&&bp.z>(flight==='pitch'?52.2:z+2.5)){
  if(flight==='pitch'){
@@ -1657,7 +1663,7 @@ function physics(dt){
  if(solo?.kind==='ghost')ball.visible=false
  bat.visible=item==='bat'
  bat.position.set(x+(x<0?.24:-.24)*cos(yaw)-.45*sin(yaw),y+low,z-.24*sin(yaw)-.45*cos(yaw))
- bat.rotation.set(swing?-.12:.94,(inBox()?0:yaw)+(x<0?-1:1)*(swing?1.5+2*(swing/.38-.6):1.22),0,'YXZ')
+ bat.rotation.set(swing?-.12:.94,(inBox()?0:yaw)+(x<0?-1:1)*(swing?bunt?1.05:1.5+2*(swing/.38-.6):bunt?1.05:1.22),0,'YXZ')
  mitt.visible=item==='glove'
  mitt.position.set(x-.29*cos(yaw)-.63*sin(yaw),y+low+(reach?.18:-.2),z+.29*sin(yaw)-.63*cos(yaw));mitt.rotation.y=yaw
  if(flight==='pitch'&&(practicing||room?.pitcher)&&wait>0){
@@ -1684,7 +1690,7 @@ if(arm||swing||bat.visible)limbs[3].rotation.x=arm?arm*6:1.34
  if(!room&&!practicing)hudText($('#throwBall').firstChild,flight==='held'?(hypot(x,z-32.6)<1?'ABS 투구':'슈팅'):'회수')
  if(!room)hudText($('#hitBall').firstChild,flight==='held'?'배팅':'스윙')
  $('#loft').hidden=!!drill||!inBox()||!!room&&!room.batter||runMode
- hudText($('#loft'),loft?'높은 타구':'기본 타구')
+ hudText($('#loft'),bunt?'번트':loft?'높은 타구':'기본 타구')
  $('#hitBall').disabled=!inBox()
  hudText($('#catchBall').firstChild,flight==='held'?'캐칭':'캐치')
  roomHUD()
