@@ -485,7 +485,7 @@ function tutorialShow(){
  $('#tutorTitle').textContent=done?'튜토리얼 끝!':TUT[tut.i].t
  $('#tutorText').textContent=done?'자유롭게 즐기세요. 메인 화면의 튜토리얼에서 다시 볼 수 있어요.':TUT[tut.i].m()
  $('#tutorNext').hidden=done
- $('#tutorEnd').textContent=done?'닫기':'종료'
+ $('#tutorEnd').innerHTML=(done?'닫기':'종료')+'<kbd>'+(done?'N':'⇧N')+'</kbd>'
 }
 function tutorialStop(finished){
  tut.on=false;$('#tutor').hidden=true
@@ -517,7 +517,7 @@ function tutorialHit(kind){if(tut.on&&tut.i===(kind==='cheer'?5:4)){kind==='chee
 addEventListener('keydown',e=>{
  if(!tut.on)return
  if((e.code==='KeyR'||e.code==='KeyC')&&!cheerZone())tutorialHit('run')
- if(e.code==='KeyN'&&modal.hidden){if(tut.i<TUT.length)tutorialAdvance();else tutorialStop(true)}
+ if(e.code==='KeyN'&&modal.hidden){if(!e.shiftKey&&tut.i<TUT.length)tutorialAdvance();else tutorialStop(true)}
 })
 const player=new T.Group;scene.add(player)
 function part(c,x,y,z,w,h,d){let m=mesh(cube,c,x,y,z,player);m.scale.set(w,h,d);return m}
