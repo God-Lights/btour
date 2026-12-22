@@ -1,4 +1,6 @@
-// One Durable Object per room code. Players hold a WebSocket to it; state is pushed, never polled.
+import {BAGS,FIELD_PICK,PITCH_TIME,STEAL_LEAD,STEAL_PACE,bagRadius,bodyHit,cadence,fieldPlan,inside,leadAt,locate,pickTime,stealSafe,throwTime,traceHit} from './control.mjs'
+// One Durable Object per room code. The single-player mode runs this same class in the browser (see ai.mjs);
+// build.mjs drops the import above when it joins the server files. Players hold a WebSocket to it; state is pushed, never polled.
 // Rules are unchanged from the former D1 implementation. Only the transport and storage differ.
 // Positions are relayed from memory. Gameplay state (g) is persisted without waiting for confirmation.
 const GRACE=30000,HEARTBEAT=10000,MAX_WATCHERS=40
@@ -8,7 +10,7 @@ const DUEL={gap:4000,stall:45000}
 // How an at-bat ended, as sent to the clients.
 // Between pitches, when runners may lead off and the pitcher may throw over.
 const IDLE=['ready','miss','foul']
-const PLAY={out:0,run:1,hr:2,K:3,BB:4,double:5}
+const PLAY={out:0,run:1,hr:2,K:3,BB:4,double:5,HBP:6}
 const poseOK=a=>Array.isArray(a)&&a.length<=8&&a.every(n=>Number.isFinite(n)&&Math.abs(n)<500)
 const open=ws=>ws.readyState===1
 
@@ -171,7 +173,7 @@ export class Room{
   const g=this.g,d=g.duel,k=g.ids[1],other=g.ids[0]
   if(!d?.open||!k)return
   // A runner who was already going takes an extra base on a hit; on a strikeout the steal stands by itself.
-  if(d.steal){if(kind==='K')this.settleSteal();else if(bases&&kind!=='BB')bases++}
+  if(d.steal){if(kind==='K')this.settleSteal();else if(bases&&!['BB','HBP'].includes(kind))bases++}
   const from=d.at[k]||0,to=Math.min(4,from+bases)
   d.at[k]=to;d.open=false;d.n++;d.next=now+DUEL.gap;this.holdRunner(0)
   // Both players get the same number of at-bats. 0/1: that slot has won, 2: both are home, 3: one last at-bat.
@@ -245,14 +247,19 @@ export class Room{
      const bag=g.duel.at[ids[1]]-1
      g.duel.picks++;g.duel.pick={bag,at:now,due:now+Math.round(pickTime(bag)*1000)}
     }
-    else if(online&&op==='pitch'&&i===0&&!g.duel?.pick&&!g.duel?.steal&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3)&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
+    else if(online&&op==='pitch'&&i===0&&!g.duel?.pick&&!g.duel?.steal&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&(event[0]===-2&&event[1]===1||event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3))&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
      const rhythm=cadence(event[2],event[3],u.tempo)
-     u.tempo=rhythm.tempo;this.reset(now,'pitch');g.event=[...locate([event[0],event[1],rhythm.error]),event[2]+event[3],event[4]||0]
-     const d=g.duel,at=d?.at[ids[1]]||0
-     if(d?.open&&[1,2].includes(at)){
+     const at=this.pos.get(ids[1])?.p||users[ids[1]].p,boxed=at.length>2&&Math.abs(at[0])>=.32&&Math.abs(at[0])<=1.54&&at[2]>=50&&at[2]<=51.84
+     u.tempo=rhythm.tempo;this.reset(now,'pitch');g.stance=boxed?at[0]:-.82
+     // Column -2 is thrown at the batter on purpose, wherever they stand.
+     const target=event[0]===-2?[1,1,rhythm.error]:[event[0],event[1],rhythm.error],spot=locate(target)
+     if(event[0]===-2){spot[0]+=g.stance;spot[3]=-2}
+     g.event=[...spot,event[2]+event[3],event[4]||0]
+     const d=g.duel,from=d?.at[ids[1]]||0
+     if(d?.open&&[1,2].includes(from)){
       const m=leadAt(d.lead,now),release=now+Math.min(2.5,Math.max(.45,event[2]+event[3]))*1000
       this.holdRunner(d.picks)
-      if(m>=STEAL_LEAD)d.steal={from:at,m,ok:stealSafe(at,m,event[4]||0),go:release,due:release+(27.4-m)/STEAL_PACE*1000}
+      if(m>=STEAL_LEAD)d.steal={from,m,ok:stealSafe(from,m,event[4]||0),go:release,due:release+(27.4-m)/STEAL_PACE*1000}
      }
     }
     else if(i===1&&p==='pitch'&&op==='hit'&&event.length===6&&inside(g.event)){
@@ -265,8 +272,12 @@ export class Room{
     }
     else if(i===1&&p==='pitch'&&op==='miss'){
      const swung=!!event[0],pitch=g.event,c=g.count||(g.count=[0,0])
+     const plunk=!swung&&!inside(pitch)&&bodyHit(pitch,pose),leaned=plunk&&Math.sign(pose[0])===Math.sign(g.stance)&&Math.abs(pose[0])<Math.abs(g.stance)-.2
      this.phase('miss',[...pitch.slice(0,6),+swung],now)
-     if(swung||inside(pitch))c[1]++;else c[0]++
+     // Hit by a pitch: first base, unless the batter leaned into it.
+     if(plunk&&!leaned){g.res='HBP';g.count=[0,0];this.duelEnd(now,'HBP',1);c[0]=c[1]=0}
+     else if(swung||inside(pitch))c[1]++;else c[0]++
+     if(leaned)g.res='lean'
      if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0];this.duelEnd(now,g.res,g.res==='BB'?1:0)}
     }
     else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt&&!g.toss){

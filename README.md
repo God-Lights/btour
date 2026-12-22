@@ -14,6 +14,7 @@ Node.js 24에서 확인했습니다. 클라이언트 라이브러리는 저장�
 node build.mjs
 node tests/auth.mjs
 node tests/room.mjs
+node tests/ai.mjs
 node tests/login.mjs
 node tests/ping.mjs 220
 node tests/ping.mjs 300
@@ -43,7 +44,8 @@ node tests/ping.mjs 300
 | [client/control.mjs](client/control.mjs) | 클라이언트와 서버의 공통 판정 로직 |
 | [client/index.html](client/index.html) | HUD, 메뉴, 터치 UI |
 | [worker.mjs](worker.mjs) | 로그인, 랭킹, 로비 목록, WebSocket 연결 인증 |
-| [room.mjs](room.mjs) | 방 하나를 담당하는 Durable Object. 위치 릴레이, 경기 규칙, 관전 |
+| [client/room.mjs](client/room.mjs) | 방 하나를 담당하는 Durable Object. 위치 릴레이, 경기 규칙, 관전. 싱글 모드는 같은 파일을 브라우저에서 실행 |
+| [client/ai.mjs](client/ai.mjs) | 싱글 모드의 AI 상대와 브라우저 안 방 연결 |
 | [drizzle](drizzle) | 테이블 생성 SQL |
 | [build.mjs](build.mjs) | 정적 파일과 공통 모듈을 Worker로 묶는 스크립트 |
 

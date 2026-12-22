@@ -8,6 +8,13 @@ export function locate([col,row,beat],random=Math.random){
  const Y=ty+spread*1.35*scatter()-.15*beat
  return [X,Math.max(.18,Math.min(1.68,Y)),beat,col,row]
 }
+// Does this pitch run into the batter's body? `pitch` is a room pitch event, `pose` the batter's [x,y,z].
+export function bodyHit(pitch,pose){
+ const [px,py,pz]=pose,u=(pz-32.6)/18.2,D=PITCH_TIME[pitch[6]]||PITCH_TIME[0]
+ if(pz<49.8||pz>52)return false
+ const Y=1.85+(pitch[1]-1.85)*u+4.905*D*D*u*(1-u)-py
+ return Math.abs(pitch[0]*u-px)<=.3&&Y>.02&&Y<1.85
+}
 export function inside([X,Y]){return Math.abs(X)<=.255&&Y>=.53&&Y<=1.28}
 // Field coordinates are metres. Painted lines are part of fair territory.
 export function fair(X,Z){return Math.abs(X)<=51-Z+.115}
@@ -104,8 +111,12 @@ export const FIELD_PACE=5.6,FIELD_PICK=.2
 export const fieldReact=k=>k===4?.85:.55
 // Which computer fielder gets to a batted ball first, where and when. It depends on the hit alone, so the server and
 // both clients work out the same play without sending any positions.
+const CREW=FIELDERS.map(([x,z],k)=>({k,x,z,react:fieldReact(k),pace:FIELD_PACE,reach:1.05})).slice(1)
 export function fieldPlan(event){
- if(traceHit(event).type!=='live')return null
+ return traceHit(event).type==='live'?intercept(event,CREW)||{t:13,x:0,z:-31,k:7,fly:false}:null
+}
+// The first of `crew` to reach the ball.
+export function intercept(event,crew){
  let [x,y,z,vx,vy,vz]=event,bounced=false,roof=false
  for(let i=1;i<=2600;i++){
   const t=i*.005
@@ -118,12 +129,12 @@ export function fieldPlan(event){
   }
   if(r>69.3){x*=69.2/r;z*=69.2/r;vx*=-.2;vz*=-.2}
   if(y>2.35)continue
-  for(let k=1;k<FIELDERS.length;k++){
-   const late=t-fieldReact(k)
-   if(late>-.1&&Math.hypot(x-FIELDERS[k][0],z-FIELDERS[k][1])<=1.05+FIELD_PACE*Math.max(0,late))return {t,x,z,k,fly:!bounced}
+  for(const f of crew){
+   const late=t-f.react
+   if(late>-.1&&Math.hypot(x-f.x,z-f.z)<=f.reach+f.pace*Math.max(0,late))return {t,x,z,k:f.k,fly:!bounced}
   }
  }
- return {t:13,x,z,k:7,fly:false}
+ return null
 }
 // Seconds from release to the plate: fastball, changeup, power pitch.
 export const PITCH_TIME=[1.08,1.28,.92]
