@@ -209,14 +209,13 @@ async function socket(req,env,url){
 
 async function soloAPI(req,db){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return reply({},405)
- const {key,op,ticket,swings,combined=false,nickname,keepName}=await req.json().catch(()=>null)||{}
+ const {key,op,ticket,swings,combined=false,nickname}=await req.json().catch(()=>null)||{}
  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return reply({},400)
  const owner=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),x=>x.toString(16).padStart(2,'0')).join('')
  const q=(s,...a)=>db.prepare(combined===true?s.replace(/\bsolo\b/g,"combined"):s).bind(...a),now=Date.now()
- if((op==='login'&&nickname!==undefined)||op==='rename'){
+ if(op==='login'&&nickname!==undefined){
   if(!validNickname(nickname))return reply({},400)
-  const onConflict=op==='login'&&keepName?'NOTHING':'UPDATE SET nickname=excluded.nickname'
-  await q('INSERT INTO display_names(owner,nickname) VALUES(?,?) ON CONFLICT(owner) DO '+onConflict,owner,nickname).run()
+  await q('INSERT INTO display_names(owner,nickname) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET nickname=excluded.nickname',owner,nickname).run()
  }
  if(op==='login'){
   await q('INSERT OR IGNORE INTO solo(owner,player) VALUES(?,?)',owner,crypto.randomUUID().slice(0,8).toUpperCase()).run()
@@ -235,7 +234,7 @@ async function soloAPI(req,db){
   if(!r.meta.changes)return reply({},409)
  }else if(op==='remove'){
   await q('UPDATE solo SET best=NULL,achieved=NULL,ticket=NULL,started=NULL WHERE owner=?',owner).run()
- }else if(op!=='board'&&op!=='rename')return reply({},400)
+ }else if(op!=='board')return reply({},400)
  const me=await q('SELECT player,best,nickname FROM solo LEFT JOIN display_names USING(owner) WHERE owner=?',owner).first()
  if(!me)return reply({},403)
  const {results}=await q('SELECT player,best,nickname FROM solo LEFT JOIN display_names USING(owner) WHERE best IS NOT NULL ORDER BY best DESC,achieved,player LIMIT ?',20).all()

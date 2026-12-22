@@ -135,7 +135,10 @@ assert.equal(visits.length,1,'rejected requests never reach the counter')
 const soloBody={key:'1'.repeat(64),nickname:'선수1',op:'login'}
 assert.equal((await call('/api/solo',{method:'POST',body:soloBody,origin:null})).status,401,'solo needs a login')
 assert.equal((await call('/api/solo',{method:'POST',body:soloBody,origin:null,...as(await login({query:'&code=codeB',cookies:{}}))})).status,403,'solo is administrator only')
-assert.equal((await call('/api/solo',{method:'POST',body:soloBody,origin:null,...as(await login({query:'&code=codeC',cookies:{}}))})).status,200)
+const soloAdmin=as(await login({query:'&code=codeC',cookies:{}})),solo=body=>call('/api/solo',{method:'POST',body:{...soloBody,...body},origin:null,...soloAdmin})
+assert.equal((await json(await solo({})))[1].nickname,'선수1')
+assert.equal((await json(await solo({nickname:'홍길순'})))[1].nickname,'홍길순','logging in shows the name, replacing an old nickname')
+assert.equal((await solo({op:'rename',nickname:'별명'})).status,400,'no separate public nickname')
 // --- update notice: the build stamp is public and changes with the client files
 res=await call('/api/version');const ver=await res.json();assert.match(ver.v,/^[a-f0-9]{12}$/);assert.equal((await call('/api/version',{method:'POST'})).status,405)
 for(const path of ['/api/duel','/api/watch?code=1234ABCD'])assert.equal((await call(path,{method:'POST',body:{}})).status,404,path)
