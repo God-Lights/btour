@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE} from './control.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -472,8 +472,8 @@ const TUT=[
  {t:'이동',m:()=>mobile?'왼쪽 스틱으로 걸어 보세요. 끝까지 밀면 달려요.':'WASD로 걸어 보세요. Shift를 두 번 누르면 달리기가 고정돼요.',ok:()=>hypot(x-tut.x0,z-tut.z0)>4},
  {t:'시점',m:()=>mobile?'오른쪽 화면을 드래그해서 둘러보세요.':'마우스를 움직여 둘러보세요. Alt를 누르는 동안은 커서를 쓸 수 있어요.',ok:()=>abs(yaw-tut.yaw0)>.7},
  {t:'타석으로',m:()=>'미니맵을 보고 홈플레이트 옆의 흰색 타석으로 이동하세요.',ok:()=>inBox()},
- {t:'타격',m:()=>(mobile?'배팅 버튼':'B로 배트를 장착하고 좌클릭')+'으로 투구를 시작하고, 공이 날아오면 한 번 더 눌러 스윙하세요.',ok:()=>{if(flight==='pitch')tut.seen=true;return tut.seen&&flight!=='pitch'}},
- {t:'진루',m:()=>'타구가 나가면 '+(mobile?'진루 버튼':'R')+'로 베이스를 향해 달리고, '+(mobile?'슬라이딩 버튼':'F')+'로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
+ {t:'타격',m:()=>(mobile?'배팅 버튼':'좌클릭')+'으로 투구를 시작하고, 공이 날아오면 한 번 더 눌러 스윙하세요.',ok:()=>{if(flight==='pitch')tut.seen=true;return tut.seen&&flight!=='pitch'}},
+ {t:'진루',m:()=>'타구가 나가면 '+'1루로 자동 출발해요. '+(mobile?'진루 버튼으로 더 가거나 멈추고, 슬라이딩 버튼':'좌클릭으로 더 가거나 멈추고, 우클릭')+'으로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
  {t:'응원',m:()=>'1루나 3루 쪽 회색 응원단상 뒤 응원석으로 가서 '+(mobile?'응원하기 버튼':'C')+'을 눌러 보세요. 계단은 단상 뒤쪽에 있어요.',ok:()=>tut.cheered}
 ]
 function tutorialShow(){
@@ -685,9 +685,9 @@ function ruleGuide(){
 }
 
 let room=null
-const bases=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]],names=['1루','2루','3루','홈']
+const bases=BAGS,names=['1루','2루','3루','홈']
 // Single-player defense. Keep the base receivers separate from the chasing fielders.
-const defense=[[0,32.6],[19.4,31.6],[10,15],[-19.4,31.6],[0,52.9],[-10,15],[34,-16],[0,-31],[-34,-16]].map(([X,Z],i)=>{
+const defense=FIELDERS.map(([X,Z],i)=>{
  const m=player.clone()
  m.children[0].material=mat('#164569')
  m.children[4].material=mat('#112d49')
@@ -1021,26 +1021,114 @@ function runnerHUD(dt){
  if(done)hudText($('#safe'),d.msg)
 }
 
+// The batter breaks for first by themselves shortly after contact.
+let runCue=null,brokeAt=-1e9
+function autoBreak(dt){
+ if(runCue===null)return
+ runCue-=dt
+ if(runCue>0)return
+ if(runCue<-2||autoRun||baseNo){runCue=null;return}
+ if(!canRun()||challenge||drill)return
+ runCue=null
+ if(!['KeyW','KeyA','KeyS','KeyD'].some(k=>keys[k])&&hypot(dx,dz)<.05){advance();brokeAt=performance.now()}
+}
 function resetRun(){
+ runCue=null
  baseIdle=0;homerLap=false
  baseNo=safeTime=0;runMode=autoRun=beacon.visible=false;calls=[];$('#safe').hidden=true
 }
 // Baserunning race: the players bat in turn, each keeps one runner on base, and the first runner home wins.
 const PLAYS=['아웃','안타','홈런','삼진','볼넷','인정 2루타']
-const spot4=n=>n?names[n-1]:'주자 없음'
+const spot4=n=>n===4?'홈인':n?names[n-1]:'주자 없음'
 function duelTag(r){return r.players.slice(0,2).map((p,i)=>p.nickname+' '+spot4(r.duel.at[i])).join(' · ')}
 function duelResult(d){
  const [kind,from,to]=d.event,gain=['','안타','2루타','3루타','홈런'][to-from]
  const who=d.players[1]?.nickname||'타자',play=kind===1?(to===4?'주루':gain):PLAYS[kind]
- return who+' '+play+'  ·  '+(to===4?'홈인! 승리':from===to?(from?'주자 '+spot4(from)+' 그대로':'진루 없음'):(from?spot4(from)+' → ':'')+spot4(to)+(from?'':' 진루'))
+ return who+' '+play+'  ·  '+(to===4?'홈인!':from===to?(from?'주자 '+spot4(from)+' 그대로':'진루 없음'):(from?spot4(from)+' → ':'')+spot4(to)+(from?'':' 진루'))
 }
+function raceResult(d){
+ const win=d.event[3],name=i=>d.players[i]?.nickname||'상대'
+ let text=duelResult(d)
+ if(win===0||win===1)text+='  ·  '+name(win)+' 승리!'
+ else if(win===2)text+='  ·  둘 다 홈인! 3루에서 연장'
+ else if(win===3)text+='  ·  '+name(0)+' 마지막 타석'
+ return text
+}
+// ---- Leading off, pickoffs and steals ----
+const holdPhase=r=>!!r?.duel&&['ready','miss','foul'].includes(r.phase)&&[1,2].includes(r.duel.at[1])&&!r.duel.steal
+const leadNow=r=>{
+ const l=r.duel.lead
+ return max(0,min(LEAD_MAX,l.m+(l.dir>0?1.4:-5.5)*(performance.now()-r.duelAt)/1000))
+}
+function holdAct(){
+ const r=room
+ if(!holdPhase(r))return
+ if(r.batter){send('lead');return}
+ if(!r.pitcher||r.duel.pick)return
+ if(hypot(x,z-32.6)>.95)return tell('마운드 위에서 견제하세요')
+ if(r.duel.picks<1)return tell('이번 타석 견제를 다 썼어요')
+ if(beatStart!==null)close()
+ send('pick')
+}
+function holdText(r){
+ const m=leadNow(r)
+ return r.duel.pick?'견제!':m<.1?names[r.duel.at[1]-1]+' 주자 대기':'리드 '+m.toFixed(1)+' m'+(m>=STEAL_LEAD?' · 투구하면 도루':'')
+}
+function holdHUD(){
+ const r=room,on=holdPhase(r)&&(r.batter||r.pitcher)
+ $('#hold').hidden=!on
+ if(on)hudText($('#hold').firstChild,r.batter?(r.duel.lead.dir>0?'귀루':'리드'):'견제 '+r.duel.picks)
+ const info=$('#holdInfo')
+ if(info)hudText(info,on?holdText(r):'')
+}
+// Pushed with every state: start the pickoff throw and announce what became of the runner.
+function holdSync(r,d){
+ r.duelAt=performance.now()-min(175,(r.rtt||0)/2)
+ const p=d.duel?.pick,n=d.duel?.note
+ if(p&&!r.picking){
+  r.picking=true
+  r.tossAt={bag:p.bag,x:0,z:32.6,ms:p.ms,hold:.35,age:p.age/1000}
+  collect();flight='defense'
+  tell(r.batter?'견제! E로 귀루':names[p.bag]+' 견제!',1)
+ }else if(!p&&r.picking){r.picking=false;r.tossAt=null;if(flight==='defense')collect()}
+ if(n&&n.id!==r.noteId){
+  const first=r.noteId===undefined
+  r.noteId=n.id
+  if(!first)judge({pickout:'견제 아웃!',pickoff:'귀루 세이프!',steal:names[n.to-1]+' 도루 성공!',caught:'도루 실패 · 아웃!'}[n.kind])
+ }
+ if(!d.duel)r.noteId=undefined
+ else if(!n)r.noteId=0
+}
+// ---- The computer's eight fielders. Both screens and the server work out the same play from the hit. ----
+function roomFielders(dt){
+ const r=room,play=r.phase==='hit'?r.play:null,t=play?(performance.now()-r.playAt)/1000:0
+ for(let k=1;k<defense.length;k++){
+  const f=defense[k],p=f.m.position
+  if(!f.m.visible){f.m.visible=true;p.set(f.X,0,f.Z)}
+  if(play&&play.k===k){
+   const late=max(0,t-fieldReact(k)),reach=hypot(play.x-f.X,play.z-f.Z),go=min(1,late*FIELD_PACE/max(.1,reach-.8))
+   const near=max(0,1-.8/max(.8,reach))*go
+   chase(f,f.X+(play.x-f.X)*near,f.Z+(play.z-f.Z)*near,dt,30)
+   if(go<1||!near)f.m.rotation.y=atan2(p.x-play.x,p.z-play.z)
+   continue
+  }
+  // Everyone else covers the bags while the ball is in play.
+  const bag=play?{1:0,2:play.k===1?0:1,3:2,4:3,5:play.k===3?2:play.k===2?1:-1}[k]??-1:-1
+  const [X,Z]=bag>=0?bases[bag]:[f.X,f.Z]
+  chase(f,X,Z,dt,6.5)
+  if(hypot(p.x-X,p.z-Z)<.1)f.m.rotation.y=k===4?0:atan2(p.x,p.z-51)
+ }
+}
+
 // The runners left on base. During a hit the batter's runner moves up with every base the batter touches.
 function raceRunners(d,dt){
+ const now=performance.now(),st=d?.duel?.steal,since=d?.duel?(now-(d.duelAt||now))/1000:0
+ const holding=!d?.duel?.lead||d.phase==='hit'?0:st?st.m+STEAL_PACE*max(0,since-st.wait/1000):d.duelAt?leadNow(d):0
  for(const i of [0,1]){
   const m=rivals[i+2],pl=d?.players?.[i],at=d?.duel?.at?.[i]||0
   const goal=min(4,at+(i===1&&d?.phase==='hit'?pl?.b||0:0)),over=['duelEnd','duelDone'].includes(d?.phase)
   // A batter who has just reached base stands there in person until the next at-bat.
-  if(!pl||!at||over&&i===1&&!d.event[1]){m.visible=false;m.userData.leg=null;continue}
+  if(!pl||!at||at===4||over&&i===1&&!d.event[1]){m.visible=false;m.userData.leg=null;continue}
   // Slots swap every at-bat, so a model that now stands for the other player starts over at that runner's base.
   const who=pl.number+'|'+pl.nickname
   if(m.userData.who!==who){m.userData.who=who;m.userData.leg=null;m.visible=false}
@@ -1049,6 +1137,12 @@ function raceRunners(d,dt){
   if(!m.visible){[m.position.x,m.position.z]=out(leg);m.position.y=0;dress(m,pl)}
   m.visible=true;m.rotation.x=0
   const [X,Z]=out(leg),ex=X-m.position.x,ez=Z-m.position.z,far=hypot(ex,ez),step=min(far,8.6*dt)
+  if(i===1&&leg===goal&&leg<3&&far<8&&holding){
+   // Off the bag: the lead, then the dash for the next base.
+   const [NX,NZ]=out(leg+1),u=min(1,holding/27.4)
+   m.position.x=X+(NX-X)*u;m.position.z=Z+(NZ-Z)*u;m.rotation.y=atan2(-(NX-X),-(NZ-Z))
+   continue
+  }
   if(far>.05){m.position.x+=ex/far*step;m.position.z+=ez/far*step;m.rotation.y=atan2(-ex,-ez)}
   else if(leg!==goal)m.userData.leg+=Math.sign(goal-leg)
   else m.rotation.y=atan2(m.position.x,m.position.z-51)
@@ -1057,7 +1151,8 @@ function raceRunners(d,dt){
 function canRun(){return !solo&&!retired&&baseNo<4&&(room?room.phase==='hit'&&room.batter:fieldOK()&&!['pitch','fly'].includes(flight))}
 function advance(){
  if(drill)return runnerInput("KeyR")
- if(!canRun())return
+ // Pressing out of habit just after the automatic start must not stop the runner.
+ if(!canRun()||autoRun&&performance.now()-brokeAt<800)return
  autoRun=!autoRun;third=false;runMode=true
  if(autoRun){baseIdle=0;let [X,Z]=bases[baseNo];yaw=atan2(x-X,z-Z);pitch=-.23}
 }
@@ -1109,7 +1204,7 @@ function running(dt){
   let [X,Z]=bases[baseNo],d=hypot(X-x,Z-z)
   beacon.scale.setScalar(bag()/.9);beacon.position.set(X,.12,Z)
   hudText($('#advance').firstChild,autoRun?'정지':names[baseNo]+' 진루')
-  if(runMode||room)statusLine=names[baseNo]+'까지 '+Math.ceil(d)+' m  ·  '+(mobile?'진루 버튼':'R 진루')+' / 슬라이딩'+(room?.duel?.at[1]?'  ·  내 주자 '+spot4(min(4,room.duel.at[1]+baseNo)):'')
+  if(runMode||room)statusLine=names[baseNo]+'까지 '+Math.ceil(d)+' m  ·  '+(mobile?'진루 버튼':'R 진루')+' / 슬라이딩'+(room?.duel?.at[1]?'  ·  내 주자 '+spot4(min(4,room.duel.at[1]+baseNo+(room.duel.steal&&baseNo?1:0))):'')
   if(d>1||autoRun)ignoreBag=false
   if(!ignoreBag&&d<=bag()&&y<.28){
    // The advance button brakes on the bag by itself.
@@ -1211,7 +1306,7 @@ function tossStep(dt){
  if(!t||flight!=='defense')return
  t.age+=dt
  // The first part of the wait is picking the ball up.
- const [X,Z]=bases[t.bag],air=t.ms/1000-.7,u=min(1,max(0,(t.age-.7)/air))
+ const [X,Z]=bases[t.bag],air=t.ms/1000-t.hold,u=min(1,max(0,(t.age-t.hold)/air))
  bp.set(t.x+(X-t.x)*u,1.3+4.9*air*air*u*(1-u),t.z+(Z-t.z)*u)
 }
 function applyRoom(r,d){
@@ -1238,11 +1333,13 @@ function applyRoom(r,d){
  }
  if(initial)dressLocal(glUser?.profile)
  if(d.toss&&!r.tossAt)tossStart(r,d.toss)
- else if(!d.toss)r.tossAt=null
+ else if(!d.toss&&!r.picking)r.tossAt=null
  if(d.hr&&!r.hrShown){r.hrShown=true;homeRun()}
+ holdSync(r,d)
  if(!changed)return
  if(beatStart!==null)close()
  let lag=max(0,((d.serverTime-d.changed||0)+min(350,(r.rtt||0)/2))/1000)
+ r.play=d.phase==='hit'?fieldPlan(d.event):null;r.playAt=performance.now()-lag*1000
  if(d.phase==='pitch'){
   r.hrShown=false
   if(r.batter&&!inBox())takeBox()
@@ -1255,7 +1352,7 @@ function applyRoom(r,d){
  }else if(['double','foul'].includes(d.phase)){deadBall(d.phase)
  }else if(['duelEnd','duelDone'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false;autoRun=false;collect()
-  tell(duelResult(d),d.phase==='duelDone'?6:3.6)
+  tell(raceResult(d),d.phase==='duelDone'?6:3.8)
  }else if(['end','miss','out'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false
   autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'아웃!'}[d.phase],2)
@@ -1336,7 +1433,8 @@ function enterRoom(code,op,options={}){
  popup('방 연결 중…');button(article,'취소',()=>{leave();showRooms()});connect(room)
 }
 function leave(notify=true){
- let r=room;room=null;rivals.forEach(m=>m.visible=false);dressLocal(null)
+ let r=room;room=null;rivals.forEach(m=>m.visible=false);clearDefense();dressLocal(null)
+ for(const id of ['slide','hitBall','catchBall','throwBall'])$('#'+id).hidden=false
  if(r){
   clearTimeout(r.timer);clearTimeout(r.ackTimer);clearInterval(r.pinger);clearInterval(r.streamer)
   const ws=r.sock
@@ -1349,7 +1447,7 @@ function leave(notify=true){
 }
 function lobby(){
  if(room){
-  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치<br>타자  좌클릭 스윙 · H 타구 변경(번트) · Q 배트 플립<br>R 또는 진루 버튼으로 다음 베이스까지 달려요. 주루 레이스는 번갈아 타석에 서고, 진루한 주자가 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이겨요. 땅볼은 잡힌 뒤에도 송구가 도착하기 전에 베이스를 밟으면 살아요.</p>')
+  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치 · E 견제(타석당 2번)<br>타자  좌클릭 스윙 · H 타구 변경(번트) · E 리드와 귀루<br>타격하면 1루로 자동 출발해요. 달리는 중에는 좌클릭으로 진루와 정지, 우클릭으로 슬라이딩해요. 투수를 뺀 여덟 자리는 AI 야수가 맡고, 송구보다 먼저 베이스를 밟으면 살아요.</p><p>주루 레이스는 번갈아 치고, 주자는 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이기는데, 먼저 친 쪽이 들어오면 상대에게 마지막 타석이 한 번 있어요. 둘 다 들어오면 3루에서 연장이에요.</p><p>3 m 이상 리드한 채 투구가 나오면 도루해요. 멀리 나갈수록 성공하기 쉽지만 견제에 걸릴 수 있어요.</p>')
   const roster=document.createElement('div')
   roster.className='roster'
   room.players.forEach((pl,i)=>{
@@ -1460,11 +1558,15 @@ function roomHUD(){
  $('#absPitch').hidden=hypot(x,z-32.6)<1||!!room||runMode||flight!=='held'||inBox()
  if(!r)$('#throwBall').disabled=practicing
  if(!r){if(practicing)hudText($('#throwBall').firstChild,'투구 중');if(runMode)for(let id of ['#hitBall','#catchBall','#throwBall'])$(id).hidden=true;return}
- let msg=r.error?'재연결 중':!r.online?'방 코드 '+r.code+' · 상대 대기 중':r.phase==='pitch'?(r.pitcher?'투구 중':'타석 안에서 스윙'):r.phase==='hit'?(r.pitcher?'G · 타구 캐치':'수비 결과 대기 중'):r.pitcher?'마운드에서 F 투구':'투구 대기 중'
+ let msg=r.error?'재연결 중':!r.online?'방 코드 '+r.code+' · 상대 대기 중':r.phase==='pitch'?(r.pitcher?'투구 중':'타석 안에서 스윙'):r.phase==='hit'?(r.pitcher?'G · 타구 캐치':'수비 결과 대기 중'):r.pitcher?'마운드에서 '+(mobile?'투구 버튼':'좌클릭 투구')+'':'투구 대기 중'
  if(r.slot>1&&r.phase!=='hit')msg='P'+(r.slot+1)+' · 수비 대기 중'
  if(!r.online||r.error||ttl<=0&&(flight!=='pitch'||r.pitcher))statusLine=msg
- if(r.duel&&r.online&&ttl<=0)statusLine=duelTag(r)+(r.phase==='duelDone'?'':'　'+statusLine)
- $('#throwBall').hidden=!r.pitcher;$('#hitBall').hidden=!r.batter;$('#catchBall').hidden=r.batter
+ if(r.duel&&r.online&&ttl<=0)statusLine=duelTag(r)+(r.phase==='duelDone'?'':'　'+(holdPhase(r)&&leadNow(r)>.1?holdText(r):statusLine))
+ // Only the buttons that do something right now.
+ const live=r.phase==='hit'
+ $('#throwBall').hidden=!r.pitcher||live;$('#hitBall').hidden=!r.batter||live;$('#catchBall').hidden=r.batter||!live
+ $('#slide').hidden=!live
+ if(r.batter?inBox():r.pitcher&&hypot(x,z-32.6)<.95)$('#returnBox').hidden=true
  $('#throwBall').disabled=!r.online||['pitch','hit'].includes(r.phase);hudText($('#throwBall').firstChild,'ABS 투구');hudText($('#hitBall').firstChild,'스윙')
 }
 $('#returnBox').onclick=()=>{
@@ -1494,6 +1596,7 @@ function aim(){
   b.onclick=()=>selectAim(n);$('#nine').append(b)
  }
  beatStart=performance.now();selectAim(choice)
+ if(room&&holdPhase(room)){article.insertAdjacentHTML('beforeend','<p class="note" id="holdInfo"></p>');button(article,'견제 · E',holdAct)}
  $('#release').onclick=()=>releasePitch();$('#cancelAim').onclick=close
 }
 function selectAim(n){
@@ -1632,7 +1735,7 @@ function physics(dt){
  vel.set(-sin(dir)*24,15.4,-cos(dir)*24)
  }else vel.set(-sin(angle)*force,force*.47,-cos(angle)*force)
  if(!room){runMode=true;playAI={stage:'chase',clock:0,to:0,read:bunt?.6:.18}}else send('hit',[...bp.toArray(),...vel.toArray()])
- readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
+ runCue=.35;readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
  tell(bunt?(abs(timing)>.9?'번트 뜬공':'번트!'):abs(timing)<.6?'정타!':timing<0?'빠른 스윙':'늦은 스윙',.8)
  }
  if(incoming&&bp.z>(flight==='pitch'?52.2:z+2.5)){
@@ -1729,6 +1832,7 @@ $('#baseSelect').onclick=()=>{
 }
 $('#relay').onclick=()=>trainingKey('Digit2')
 $('#flipBat').onclick=batFlip
+$('#hold').onclick=holdAct
 $('#recall').onclick=()=>collect()
 $('#slide').onclick=()=>fieldAction('KeyC');$('#throwBall').onclick=smartF;$('#hitBall').onclick=()=>{if(challenge)return trainingKey('KeyB');autoEquip('bat');strike()};$('#catchBall').onclick=()=>{if(challenge)return trainingKey('KeyF');autoEquip('glove');glove()}
 
@@ -1836,11 +1940,20 @@ function equip(k){
  tell(item?(k==='bat'?'배트 장착':'글러브 장착'):(k==='bat'?'배트 해제':'글러브 해제'),1)
 }
 function autoEquip(k){if(!room&&!challenge&&!solo&&!drill&&item!==k){item=k;if(k==='bat')flip=null}}
+let wasPlace=null
 function itemFrame(){
  if(room)item=room.batter?'bat':room.pitcher?'glove':null
  else if(challenge)item=challenge.runner?null:challenge.bat?'bat':'glove'
  else if(solo)item=solo.kind==='ghost'?'bat':'glove'
  else if(drill)item=null
+ else{
+  // Stepping into the batter's box takes the bat, stepping onto the field takes the glove. B and C still override.
+  const place=!fieldOK()?'':inBox()?'bat':'glove'
+  if(place!==wasPlace&&!runMode&&!flip){
+   if(place!=='glove'||item!=='bat'||flight==='held')item=place||null
+   wasPlace=place
+  }
+ }
 }
 function soloOff(){
  solo=null;partner.visible=false;flip=null
@@ -1961,7 +2074,8 @@ function update(dt){
 itemFrame()
 if(watching)return watchStep(dt)
 if(drill)runnerMotion(dt)
-if(room){smoothPeers(dt);rivalFlips(dt);raceRunners(room,dt);tossStep(dt)}
+if(room){smoothPeers(dt);rivalFlips(dt);raceRunners(room,dt);roomFielders(dt);tossStep(dt);holdHUD()}
+else if(!$('#hold').hidden)$('#hold').hidden=true
 let u=(+!!keys.KeyD-!!keys.KeyA)+dx,w=(+!!keys.KeyW-!!keys.KeyS)-dz,n=hypot(u,w),speed=(sprint||keys.ShiftLeft||keys.ShiftRight||hypot(dx,dz)>.86?10:4.7)*dt/max(1,n)
 lookBy((+!!keys.ArrowRight-!!keys.ArrowLeft)*dt*2,(+!!keys.ArrowDown-!!keys.ArrowUp)*dt*1.5)
 if(drill||challenge?.runner||challenge?.bat||challenge&&challenge.stage!=='live'){u=w=n=0}
@@ -1997,12 +2111,13 @@ for(const i of [0,2]){
  if(sit)leg.rotation.x=PI/2
  shoe.position.y=sit?.43:.088;shoe.position.z=sit?-.39:-.04
 }
-$('#flipBat').hidden=!canFlip()
+$('#flipBat').hidden=!canFlip()||!!room&&!['hit','duelEnd','duelDone'].includes(room.phase)
 if(solo?.kind==='catch'){catchStep(dt);soloHUD();followCamera(dt,lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
 if(challenge){trainingStep(dt);flipLocal(dt);hudText($('#status'),statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
 if(!drill||drill.state!=='done')physics(dt)
 flipLocal(dt);if(solo)soloHUD()
 if(drill){bat.visible=mitt.visible=zone.visible=false;$('#sports').hidden=$('#status').hidden=false}
+autoBreak(dt)
 running(dt)
 hudText($('#status'),statusLine)
 followCamera(dt,lean)
@@ -2012,7 +2127,7 @@ hudText($('#zone'),drill?names[drill.i-1]+' 주자':tour>=0?spots[tour][0]:sit?'
 hudText($('#view'),third?'1인칭 전환':'3인칭 전환')
 hudText($('#act'),sit?'일어나기':'착석')
 $('#hint').hidden=tour>=0||fieldOK()
-hudText($('#hint'),sit?'E · 일어나기':r>71.5?'계단을 따라 이동   ·   E 착석':mobile?'왼쪽 이동 · 오른쪽 시점 조작':'WASD 이동　 Shift 달리기　 Space 점프　 마우스 시점　 B 배트 · C 글러브　 U 메뉴　 / 단축키')
+hudText($('#hint'),sit?'E · 일어나기':r>71.5?'계단을 따라 이동   ·   E 착석':mobile?'왼쪽 이동 · 오른쪽 시점 조작':'WASD 이동　 Shift 달리기　 Space 점프　 마우스 시점　 좌클릭 동작 · 우클릭 캐치　 U 메뉴　 / 단축키')
 }
 const hud=$('#hud'),menu=$('#menu'),modal=$('#modal'),article=$('article')
 function reset(){sprint=false;trackBall=false;pressed.clear();keys={};drag=padId=null;dx=dz=0;$('#stick').style.transform=''}
@@ -2094,7 +2209,7 @@ button($('nav'),'<svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-8 0M4 20v-1a
 $('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})
 if(!document.fullscreenEnabled)$('#full').hidden=true
 $('#jump').onclick=()=>fieldAction('Space');$('#act').onclick=action;$('#tutorNext').onclick=tutorialAdvance;$('#tutorEnd').onclick=()=>tutorialStop(true);$('#advance').addEventListener('click',()=>tutorialHit('run'));$('#slide').addEventListener('click',()=>tutorialHit('run'));$('#cheerBtn').onclick=cheerNow;$('#view').onclick=()=>{third=canSpectate()&&!third};$('#pause').onclick=pause
-$('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용 · B 배트 장착 · 좌클릭 스윙 · Q 배트 플립<br>C 글러브 장착 · 좌클릭 송구 · 우클릭 캐치<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>F 슬라이딩 · 우클릭 캐치 · 좌클릭 송구 · K 회수 · 1~4 베이스 송구<br>B로 배트를 장착하고 흰색 타석에서 좌클릭으로 투구 시작 후 다시 눌러 스윙 · C로 글러브를 장착하고 우클릭으로 수비 연습 · Q 타구 추적(배트 없을 때)<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 글러브로 우클릭하면 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
+$('#help').onclick=()=>{popup('조작 안내','<p>WASD 이동 · Shift 달리기 · Space 점프<br>마우스 이동 또는 방향키로 둘러보기<br>Z 중앙 고정 · Alt를 누른 동안 커서 사용<br>타석에서 좌클릭 스윙 · 수비 위치에서 좌클릭 송구, 우클릭 캐치 · 주루 중 좌클릭 진루와 정지, 우클릭 슬라이딩<br>배트와 글러브는 위치에 따라 자동으로 바뀌어요(B, C로 직접 변경)<br>트랙패드 두 손가락으로 시점 이동 · V 관람 시점 전환<br>E 착석 / 일어나기 · P 포토 모드</p><p>ABS 투구 · 가운데 9칸 또는 바깥 볼 코스 선택<br>F를 같은 박자로 세 번 눌러 투구하세요<br>노란 원은 목표, 흰 점은 실제 도착점입니다.<br>주루 연습 · Q 리드 / R 도루·진루 / E 귀루 / T 다음 투구<br>싱글 타격 시 자동 수비 · 뜬공과 1루 송구에 주의하세요.<br>R 다음 베이스 진루 / 정지<br>F 슬라이딩 · 우클릭 캐치 · 좌클릭 송구 · K 회수 · 1~4 베이스 송구<br>흰색 타석에서 좌클릭으로 투구 시작 후 다시 눌러 스윙 · 타석 밖에서 우클릭으로 수비 연습 · Q 타구 추적(배트 없을 때)<br>연습을 시작한 뒤 공이 닿기 직전에 같은 버튼을 다시 누르세요. 날아오는 공이나 떨어진 공 근처에서 글러브로 우클릭하면 잡을 수 있어요.</p><p>펜스의 밝은 출입구를 지나 계단을 올라가세요. 타석에서 배팅, 마운드에서 ABS 투구 버튼을 사용하세요. 미니맵의 흰색은 공, 하늘색은 나, 파란색은 수비수, 분홍색은 다른 선수, 주황색은 예상 낙하지점입니다. 모바일에서는 왼쪽 스틱을 끝까지 밀면 달립니다. 오른쪽을 드래그해 시점을 바꿔보세요.</p>');button(article,'경기 규칙',ruleGuide);button(article,'확인',close,true)}
 $('#photo').onclick=()=>{if(room)return lobby();mode('photo')};$('#back').onclick=()=>mode('play')
 $('#snap').onclick=()=>{renderer.render(scene,cam);let a=document.createElement('a');a.download='Gocheok.png';a.href=renderer.domElement.toDataURL();a.click()}
 const guide=$('#keyGuide')
@@ -2136,6 +2251,8 @@ function mouseHit(){
  if(watching)return
  if(solo&&state==='play'){soloAct('throw');return}
  if(challenge&&!challenge.bat){trainingKey(challenge.runner?'KeyR':'KeyF');return}
+ // On the bases the left button goes or stops, and the right button slides.
+ if(state==='play'&&!drill&&!challenge&&canRun()&&(room||runMode)){if(runCue===null)advance();return}
  if(room){
   if(state==='play'&&!drill&&!runMode&&fieldOK()&&(!inBox()||!['held','pitch'].includes(flight))){smartF();return}
   if(state!=='play'||drill||runMode||!inBox())return
@@ -2144,6 +2261,8 @@ function mouseHit(){
  }
  if(state!=='play'||drill||runMode||!fieldOK())return
  if(challenge){if(inBox())trainingKey('KeyB');return}
+ if(inBox())autoEquip('bat')
+ else if(!item)autoEquip('glove')
  if(item==='bat')strike()
  else if(item==='glove'){if(flight==='held')shoot();else tell('우클릭 · 캐치')}
  else tell('B 배트 · C 글러브 장착')
@@ -2153,7 +2272,9 @@ function rightHit(){
  if(watching||state!=='play'||drill)return
  if(solo){soloAct('catch');return}
  if(challenge){if(!challenge.bat&&!challenge.runner)trainingKey('KeyG');return}
+ if(!challenge&&canRun()&&(room||runMode)){slideNow();return}
  if(!room&&runMode)return
+ if(!inBox())autoEquip('glove')
  glove()
 }
 document.addEventListener('mousedown',e=>{
@@ -2225,6 +2346,7 @@ onkeydown=e=>{
  if(!modal.hidden){
   if(k==='Escape'){e.preventDefault();if(room?.rev<0)fire(article.querySelector('button'));else close();return}
   if(beatStart!==null){
+  if(k==='KeyE'&&room){e.preventDefault();if(!e.repeat)holdAct();return}
    if(k==='KeyH'){const sel=$('#pitchKind');sel.selectedIndex=(sel.selectedIndex+1)%3;return}
    if(e.target.matches?.('select')&&k.startsWith('Arrow'))return
    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5}[k]
@@ -2271,7 +2393,7 @@ onkeydown=e=>{
  if(shortcuts[k]){fire($('#'+shortcuts[k]));return}
  if(k==='KeyO'){ruleGuide();return}
  keys[k]=true
- ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>cheerZone()?cheerNow():room?fieldAction('KeyC'):equip('glove'),KeyF:()=>room||solo?smartF():fieldAction('KeyC'),KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:()=>room?strike():equip('bat'),KeyG:glove,Space:()=>fieldAction('Space'),KeyE:action})[k]?.()
+ ;({KeyH:toggleLoft,KeyR:advance,KeyC:()=>cheerZone()?cheerNow():room?fieldAction('KeyC'):equip('glove'),KeyF:()=>room||solo?smartF():fieldAction('KeyC'),KeyK:()=>{if(!room&&!runMode&&!practicing&&flight!=='pitch')collect()},KeyB:()=>room?strike():equip('bat'),KeyG:glove,Space:()=>fieldAction('Space'),KeyE:()=>holdPhase(room)?holdAct():action()})[k]?.()
 }
 onkeyup=e=>{
  if(e.code==='Escape')unlockEscUntil=0
