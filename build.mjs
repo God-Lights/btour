@@ -10,4 +10,4 @@ import crypto from 'node:crypto'
 const build=crypto.createHash('sha256').update(JSON.stringify(assets)).digest('hex').slice(0,12)
 assets['/game.mjs'][1]=Buffer.from(Buffer.from(assets['/game.mjs'][1],'base64').toString().replace('__BUILD__',build)).toString('base64')
 fs.mkdirSync('dist/server',{recursive:true})
-fs.writeFileSync('dist/server/index.js','const BUILD='+JSON.stringify(build)+';\nconst assets='+JSON.stringify(assets)+';\n'+fs.readFileSync('client/control.mjs','utf8')+'\n'+fs.readFileSync('room.mjs','utf8')+'\n'+fs.readFileSync('stats.mjs','utf8')+'\n'+fs.readFileSync('worker.mjs','utf8'))
+fs.writeFileSync('dist/server/index.js','const BUILD='+JSON.stringify(build)+';\nconst assets='+JSON.stringify(assets)+';\n'+fs.readFileSync('client/control.mjs','utf8')+'\n'+fs.readFileSync('client/room.mjs','utf8').replace(/^import .*\n/m,'')+'\n'+fs.readFileSync('stats.mjs','utf8')+'\n'+fs.readFileSync('worker.mjs','utf8'))

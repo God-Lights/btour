@@ -1,4 +1,5 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
+import {LEVELS,localSocket} from './ai.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
@@ -473,7 +474,7 @@ const TUT=[
  {t:'시점',m:()=>mobile?'오른쪽 화면을 드래그해서 둘러보세요.':'마우스를 움직여 둘러보세요. Alt를 누르는 동안은 커서를 쓸 수 있어요.',ok:()=>abs(yaw-tut.yaw0)>.7},
  {t:'타석으로',m:()=>'미니맵을 보고 홈플레이트 옆의 흰색 타석으로 이동하세요.',ok:()=>inBox()},
  {t:'타격',m:()=>(mobile?'배팅 버튼':'좌클릭')+'으로 투구를 시작하고, 공이 날아오면 한 번 더 눌러 스윙하세요.',ok:()=>{if(flight==='pitch')tut.seen=true;return tut.seen&&flight!=='pitch'}},
- {t:'진루',m:()=>'타구가 나가면 '+'1루로 자동 출발해요. '+(mobile?'진루 버튼으로 더 가거나 멈추고, 슬라이딩 버튼':'좌클릭으로 더 가거나 멈추고, 우클릭')+'으로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
+ {t:'진루',m:()=>'타구가 나가면 '+(mobile?'진루 버튼으로 달리거나 멈추고, 슬라이딩 버튼':'좌클릭이나 R로 달리거나 멈추고, 우클릭')+'으로 슬라이딩하세요. 타구가 안 나왔다면 다시 쳐 보세요.',ok:()=>tut.ran},
  {t:'응원',m:()=>'1루나 3루 쪽 회색 응원단상 뒤 응원석으로 가서 '+(mobile?'응원하기 버튼':'C')+'을 눌러 보세요. 계단은 단상 뒤쪽에 있어요.',ok:()=>tut.cheered}
 ]
 function tutorialShow(){
@@ -1021,26 +1022,26 @@ function runnerHUD(dt){
  if(done)hudText($('#safe'),d.msg)
 }
 
-// The batter breaks for first by themselves shortly after contact.
-let runCue=null,brokeAt=-1e9
-function autoBreak(dt){
- if(runCue===null)return
- runCue-=dt
- if(runCue>0)return
- if(runCue<-2||autoRun||baseNo){runCue=null;return}
- if(!canRun()||challenge||drill)return
- runCue=null
- if(!['KeyW','KeyA','KeyS','KeyD'].some(k=>keys[k])&&hypot(dx,dz)<.05){advance();brokeAt=performance.now()}
-}
 function resetRun(){
- runCue=null
  baseIdle=0;homerLap=false
  baseNo=safeTime=0;runMode=autoRun=beacon.visible=false;calls=[];$('#safe').hidden=true
 }
 // Baserunning race: the players bat in turn, each keeps one runner on base, and the first runner home wins.
-const PLAYS=['아웃','안타','홈런','삼진','볼넷','인정 2루타']
+const PLAYS=['아웃','안타','홈런','삼진','볼넷','인정 2루타','데드볼']
 const spot4=n=>n===4?'홈인':n?names[n-1]:'주자 없음'
 function duelTag(r){return r.players.slice(0,2).map((p,i)=>p.nickname+' '+spot4(r.duel.at[i])).join(' · ')}
+// Hit by a pitch: the call, and the batter flinching.
+let flinch=0
+function plunked(r){
+ judge('데드볼!')
+ if(r.batter)flinch=.45
+ else if(rivals[1].visible)rivals[1].userData.flinch=.45
+}
+function flinchStep(dt){
+ if(flinch>0){flinch=max(0,flinch-dt)}
+ const m=rivals[1],left=m.userData.flinch||0
+ if(left>0){m.userData.flinch=max(0,left-dt);m.rotation.z=.35*sin(PI*(1-m.userData.flinch/.45))}
+}
 function duelResult(d){
  const [kind,from,to]=d.event,gain=['','안타','2루타','3루타','홈런'][to-from]
  const who=d.players[1]?.nickname||'타자',play=kind===1?(to===4?'주루':gain):PLAYS[kind]
@@ -1151,8 +1152,7 @@ function raceRunners(d,dt){
 function canRun(){return !solo&&!retired&&baseNo<4&&(room?room.phase==='hit'&&room.batter:fieldOK()&&!['pitch','fly'].includes(flight))}
 function advance(){
  if(drill)return runnerInput("KeyR")
- // Pressing out of habit just after the automatic start must not stop the runner.
- if(!canRun()||autoRun&&performance.now()-brokeAt<800)return
+ if(!canRun())return
  autoRun=!autoRun;third=false;runMode=true
  if(autoRun){baseIdle=0;let [X,Z]=bases[baseNo];yaw=atan2(x-X,z-Z);pitch=-.23}
 }
@@ -1352,10 +1352,12 @@ function applyRoom(r,d){
  }else if(['double','foul'].includes(d.phase)){deadBall(d.phase)
  }else if(['duelEnd','duelDone'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false;autoRun=false;collect()
+  if(d.event[0]===6)plunked(r)
   tell(raceResult(d),d.phase==='duelDone'?6:3.8)
+  if(r.local&&d.phase==='duelDone')setTimeout(()=>singleResult(r),2800)
  }else if(['end','miss','out'].includes(d.phase)){
   runMode=false;slide=0;beacon.visible=false
-  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;pitchResult(d.event[6])}tell({end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+'  '+(d.count?d.count[0]+' - '+d.count[1]:''),out:'아웃!'}[d.phase],2)
+  autoRun=false;collect();if(d.phase==='miss'){delivery=d.event;if(d.res==='HBP')plunked(r);else pitchResult(d.event[6])}tell({end:baseNo===4?'득점!':'주루 종료',miss:d.res==='K'?'삼진!':d.res==='BB'?'볼넷!':d.res==='HBP'?'데드볼! 1루 진루':d.res==='lean'?'몸을 들이대서 볼  '+d.count.join(' - '):(inside(delivery)||d.event[6]?'스트라이크!':'볼!')+(['HBP','lean'].includes(d.res)?'':'  '+(d.count?d.count[0]+' - '+d.count[1]:'')),out:'아웃!'}[d.phase],2)
  }
 }
 // ---- WebSocket transport: one socket per room, server pushes state and positions ----
@@ -1366,7 +1368,7 @@ function connect(r){
  const op=r.rev<0?r.op:'join'
  const query={code:r.code,k:r.key,op}
  if(op==='create'){query.title=r.title||'';query.listed=r.listed?'1':'0'}
- const ws=r.sock=new WebSocket(wsURL(query),['gl-v1'])
+ const ws=r.sock=r.local?localSocket(r.local,r.me,r.them,()=>!modal.hidden||document.hidden):new WebSocket(wsURL(query),['gl-v1'])
  let opened=false
  ws.onopen=()=>{
   if(room!==r||r.sock!==ws)return ws.close()
@@ -1432,6 +1434,36 @@ function enterRoom(code,op,options={}){
  room={code,op,key:crypto.randomUUID().replaceAll('-',''),rev:-1,players:[],...options}
  popup('방 연결 중…');button(article,'취소',()=>{leave();showRooms()});connect(room)
 }
+// ---- Single player: the multiplayer rules against a computer opponent, all inside the browser ----
+function singleMenu(){
+ popup('싱글 모드','<b class="gold">AI와 1:1 주루 레이스</b><p>번갈아 타석에 서고, 진루한 주자는 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이겨요. 로그인 없이 할 수 있어요.</p><p class="note">내가 먼저 쳐요. 투구, 견제, 도루, 번트, 데드볼까지 멀티플레이와 규칙이 같아요.</p>')
+ for(const id of ['easy','normal','hard'])button(article,LEVELS[id].name,()=>startSingle(id),id===(cfg.ai||'normal'))
+ button(article,'뒤로',close)
+}
+function startSingle(level){
+ cfg.ai=level;try{localStorage.dome=JSON.stringify(cfg)}catch{}
+ if(room)leave(false)
+ const p=glUser?.profile,team=p?.team||'red'
+ room={code:'AI',local:level,op:'create',key:'me',rev:-1,players:[],
+  me:{nick:p?.nickname||cfg.name||'플레이어',number:p?.number??(+cfg.num||0),team},them:{nick:'AI',number:27,team:team==='blue'?'orange':'blue'}}
+ connect(room)
+}
+function singleExit(){leave(false);mode('menu')}
+function singlePause(){
+ popup('싱글 모드 · '+LEVELS[room.local].name,'<p>'+(room.duel?duelTag(room):'')+'</p><p class="note">타자  좌클릭 스윙 · H 타구 변경(번트) · E 리드와 귀루<br>투수  좌클릭 투구 · 우클릭 캐치 · E 견제(타석당 2번)<br>타격한 뒤 좌클릭이나 R로 출발하고, 달리는 중에는 좌클릭으로 정지, 우클릭으로 슬라이딩해요.<br>이 창이 열려 있으면 AI가 공을 던지지 않아요.</p>')
+ button(article,'계속하기',close,true)
+ button(article,'처음부터 다시',()=>startSingle(room.local))
+ button(article,'난이도 바꾸기',singleMenu)
+ button(article,'메인 화면',singleExit)
+}
+function singleResult(r){
+ if(room!==r||r.phase!=='duelDone'||state!=='play'||!modal.hidden)return
+ const won=r.event[3]===r.slot
+ popup(won?'승리!':'패배','<div class="record"><small>싱글 모드 · '+LEVELS[r.local].name+'</small><h3>'+(won?'먼저 홈에 들어왔어요':'AI가 먼저 홈에 들어왔어요')+'</h3>'+r.duel.n+'타석 만에 끝났어요</div>')
+ button(article,'한 판 더',()=>{send('duel');close()},true)
+ button(article,'난이도 바꾸기',singleMenu)
+ button(article,'메인 화면',singleExit)
+}
 function leave(notify=true){
  let r=room;room=null;rivals.forEach(m=>m.visible=false);clearDefense();dressLocal(null)
  for(const id of ['slide','hitBall','catchBall','throwBall'])$('#'+id).hidden=false
@@ -1446,8 +1478,9 @@ function leave(notify=true){
  start()
 }
 function lobby(){
+ if(room?.local)return singlePause()
  if(room){
-  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치 · E 견제(타석당 2번)<br>타자  좌클릭 스윙 · H 타구 변경(번트) · E 리드와 귀루<br>타격하면 1루로 자동 출발해요. 달리는 중에는 좌클릭으로 진루와 정지, 우클릭으로 슬라이딩해요. 투수를 뺀 여덟 자리는 AI 야수가 맡고, 송구보다 먼저 베이스를 밟으면 살아요.</p><p>주루 레이스는 번갈아 치고, 주자는 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이기는데, 먼저 친 쪽이 들어오면 상대에게 마지막 타석이 한 번 있어요. 둘 다 들어오면 3루에서 연장이에요.</p><p>3 m 이상 리드한 채 투구가 나오면 도루해요. 멀리 나갈수록 성공하기 쉽지만 견제에 걸릴 수 있어요.</p>')
+  popup('멀티플레이 · '+room.code,'<p class="note">왕복 '+round(room.rtt||0)+' ms · 실시간 연결</p><p>내 번호 P'+(room.slot+1)+' · '+room.players.length+'/2명<br>투수  좌클릭 투구 · 우클릭 캐치 · E 견제(타석당 2번)<br>타자  좌클릭 스윙 · H 타구 변경(번트) · E 리드와 귀루<br>타격한 뒤 좌클릭이나 R로 출발해요. 달리는 중에는 좌클릭으로 정지, 우클릭으로 슬라이딩해요. 투수를 뺀 여덟 자리는 AI 야수가 맡고, 송구보다 먼저 베이스를 밟으면 살아요.</p><p>주루 레이스는 번갈아 치고, 주자는 다음 내 타석까지 루에 남아요. 먼저 홈에 들어오면 이기는데, 먼저 친 쪽이 들어오면 상대에게 마지막 타석이 한 번 있어요. 둘 다 들어오면 3루에서 연장이에요.</p><p>투구에 맞으면 데드볼로 1루에 가요. 투수는 조준 창의 데드볼(D)로 일부러 맞힐 수 있고, 타자는 옆으로 피할 수 있어요. 몸을 들이대면 볼이에요.</p><p>3 m 이상 리드한 채 투구가 나오면 도루해요. 멀리 나갈수록 성공하기 쉽지만 견제에 걸릴 수 있어요.</p>')
   const roster=document.createElement('div')
   roster.className='roster'
   room.players.forEach((pl,i)=>{
@@ -1552,7 +1585,7 @@ $('#duel').onclick=lobby
 function roomHUD(){
  $('#photo').hidden=!!room
  let r=room
- hudText($('#duel'),r?r.code+' · '+r.players.length+'/2':'멀티플레이')
+ hudText($('#duel'),r?.local?'AI · '+LEVELS[r.local].name:r?r.code+' · '+r.players.length+'/2':'멀티플레이')
  $('#returnBox').hidden=baseNo===4&&hypot(x,z-51)<4|| (r?r.slot>1||['hit','pitch','duelEnd','duelDone'].includes(r.phase):(!fieldOK()||inBox()||runMode))
  hudText($('#returnBox'),r?.pitcher?'마운드로':'타석으로')
  $('#absPitch').hidden=hypot(x,z-32.6)<1||!!room||runMode||flight!=='held'||inBox()
@@ -1588,6 +1621,7 @@ function aim(){
  $('#callout').hidden=true
  popup('ABS 투구')
  article.insertAdjacentHTML('beforeend','<div id="aim"><div id="nine"></div><div><b id="course"></b><select id="pitchKind" aria-label="구종"><option>직구</option><option>체인지업</option><option>강속구</option></select><p>같은 박자로 세 번 누르세요.<br>세트 → 다리 들기 → 릴리스</p><div id="pace"></div><button id="release" class="primary"></button><button id="cancelAim">취소</button></div></div>')
+ const kind=$('#pitchKind')
  for(let n=0;n<25;n++){
   let b=document.createElement('button'),j=inner.indexOf(n)
   b.textContent=j===-1?'볼':j+1
@@ -1595,14 +1629,21 @@ function aim(){
   b.setAttribute('aria-label',(floor(n/5)+1)+'행 '+(n%5+1)+'열 '+(j<0?'유인구':'스트라이크 존'))
   b.onclick=()=>selectAim(n);$('#nine').append(b)
  }
- beatStart=performance.now();selectAim(choice)
+ if(room){
+  const row=document.createElement('div');row.id='pitchRow';$('#pitchKind').replaceWith(row);row.append(kind)
+  button(row,'데드볼'+(mobile?'':'　D'),()=>selectAim(PLUNK));row.lastChild.id='plunk'
+ }
+ beatStart=performance.now();selectAim(choice===PLUNK?12:choice)
  if(room&&holdPhase(room)){article.insertAdjacentHTML('beforeend','<p class="note" id="holdInfo"></p>');button(article,'견제 · E',holdAct)}
  $('#release').onclick=()=>releasePitch();$('#cancelAim').onclick=close
 }
+// Not a cell of the grid: throws at the batter on purpose.
+const PLUNK=25
 function selectAim(n){
  choice=n;taps=[]
+ $('#plunk')?.setAttribute('aria-pressed',String(n===PLUNK))
  Array.from($('#nine').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(n===i)))
- $('#course').textContent='투수 시점 · '+(inner.includes(n)?'존 안 '+(inner.indexOf(n)+1)+'번':'존 밖 유인구')
+ $('#course').textContent=n===PLUNK?'타자를 맞혀요. 맞으면 1루를 내줘요.':'투수 시점 · '+(inner.includes(n)?'존 안 '+(inner.indexOf(n)+1)+'번':'존 밖 유인구')
  $('#release').textContent=mobile?'① 세트 · 탭':'① 세트　F'
  let pace=room?room.tempo:tempo
  $('#pace').textContent=pace?'내 리듬  '+pace.toFixed(2)+'초 / 박':'첫 투구로 리듬 설정'
@@ -1620,7 +1661,7 @@ function releasePitch(now=performance.now()){
   $('#release').textContent=mobile?'③ 릴리스 · 탭':'③ 릴리스　F';$('#pace').textContent='●　●　○　'+gap.toFixed(2)+'초';return
  }
  let a=(taps[1]-taps[0])/1000,b=gap
- let target=[choice%5-1,floor(choice/5)-1],kind=$('#pitchKind').selectedIndex||0
+ let target=choice===PLUNK?[-2,1]:[choice%5-1,floor(choice/5)-1],kind=$('#pitchKind').selectedIndex||0
  close()
  if(room){if(room.pitcher&&room.online)send('pitch',[...target,a,b,kind])}
  else{
@@ -1635,7 +1676,7 @@ function flash(label,detail='',hr=false){
  el.hidden=false
  $('#judgement').textContent=label
  $('#detail').textContent=detail
- $('#plot').hidden=hr
+ $('#plot').hidden=hr||delivery[3]===-2
  if(!hr){
   let [X,Y,beat,col,row]=delivery
   $('#actual').style.left=(50-X*100/.51)+'%'
@@ -1735,9 +1776,10 @@ function physics(dt){
  vel.set(-sin(dir)*24,15.4,-cos(dir)*24)
  }else vel.set(-sin(angle)*force,force*.47,-cos(angle)*force)
  if(!room){runMode=true;playAI={stage:'chase',clock:0,to:0,read:bunt?.6:.18}}else send('hit',[...bp.toArray(),...vel.toArray()])
- runCue=.35;readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
+ readContact();manualLook=false;origin.copy(bp);flight='hit';incoming=false;age=0;bounced=false
  tell(bunt?(abs(timing)>.9?'번트 뜬공':'번트!'):abs(timing)<.6?'정타!':timing<0?'빠른 스윙':'늦은 스윙',.8)
  }
+ if(flight==='pitch'&&room?.batter&&!offered&&bp.z>z&&!inside(delivery)&&bodyHit(delivery,[x,y,z])){send('miss',[0]);collect();break}
  if(incoming&&bp.z>(flight==='pitch'?52.2:z+2.5)){
  if(flight==='pitch'){
   if(room?.batter)send('miss',[+offered])
@@ -1855,7 +1897,7 @@ function followCamera(dt,lean){
  if(trackBall&&flight!=='held'&&!drill&&!challenge){
   yaw=atan2(x-bp.x,z-bp.z);pitch=atan2(bp.y-y-1.6,hypot(x-bp.x,z-bp.z))
  }
- cam.rotation.set(pitch,yaw,0,'YXZ')
+ cam.rotation.set(pitch,yaw,.09*sin(flinch*28)*flinch,'YXZ')
  cam.position.set(x,y+(sit?1.1:1.66-lean*.99),z)
  if(!player.visible){wasThird=false;return}
  if(sit){cam.position.y+=.42;cam.rotation.x=max(-1.45,pitch-.34)}
@@ -2074,7 +2116,7 @@ function update(dt){
 itemFrame()
 if(watching)return watchStep(dt)
 if(drill)runnerMotion(dt)
-if(room){smoothPeers(dt);rivalFlips(dt);raceRunners(room,dt);roomFielders(dt);tossStep(dt);holdHUD()}
+if(room){smoothPeers(dt);flinchStep(dt);rivalFlips(dt);raceRunners(room,dt);roomFielders(dt);tossStep(dt);holdHUD()}
 else if(!$('#hold').hidden)$('#hold').hidden=true
 let u=(+!!keys.KeyD-!!keys.KeyA)+dx,w=(+!!keys.KeyW-!!keys.KeyS)-dz,n=hypot(u,w),speed=(sprint||keys.ShiftLeft||keys.ShiftRight||hypot(dx,dz)>.86?10:4.7)*dt/max(1,n)
 lookBy((+!!keys.ArrowRight-!!keys.ArrowLeft)*dt*2,(+!!keys.ArrowDown-!!keys.ArrowUp)*dt*1.5)
@@ -2117,7 +2159,6 @@ if(challenge){trainingStep(dt);flipLocal(dt);hudText($('#status'),statusLine);fo
 if(!drill||drill.state!=='done')physics(dt)
 flipLocal(dt);if(solo)soloHUD()
 if(drill){bat.visible=mitt.visible=zone.visible=false;$('#sports').hidden=$('#status').hidden=false}
-autoBreak(dt)
 running(dt)
 hudText($('#status'),statusLine)
 followCamera(dt,lean)
@@ -2194,7 +2235,8 @@ icons.splice(1,0,'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 8a3 3 0 1 1-6 0 3 3 0 0 1
 icons.splice(2,0,'M12 2 22 12 12 22 2 12Z M8 12l4 4 4-4 M12 7v9')
 icons.splice(1,0,'M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M7 21H17')
 icons.splice(4,0,'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 11L11 14L16 9')
-;['경기장 입장','솔로 게임','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[enterField,loginSolo,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
+icons.splice(2,0,'M5 8h14v11H5ZM12 8V4M9 13h.01M15 13h.01M2 12v4M22 12v4')
+;['경기장 입장','솔로 게임','싱글 모드','멀티플레이','주루 연습','수비 연습','좌석 체험','캐릭터 설정','환경 설정'].forEach((t,i)=>button($('nav'),'<svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+t+(i?'':'<kbd>ENTER</kbd>'),[enterField,loginSolo,singleMenu,lobby,runnerMenu,fieldMenu,seats,character,settings][i],!i))
 const soloBtn=$('nav').children[1]
 soloBtn.hidden=true
 function applyAdmin(me){soloBtn.hidden=!me?.admin;soloExtras?.forEach(b=>b.hidden=!me?.admin);badges(mainNav)}
@@ -2252,7 +2294,7 @@ function mouseHit(){
  if(solo&&state==='play'){soloAct('throw');return}
  if(challenge&&!challenge.bat){trainingKey(challenge.runner?'KeyR':'KeyF');return}
  // On the bases the left button goes or stops, and the right button slides.
- if(state==='play'&&!drill&&!challenge&&canRun()&&(room||runMode)){if(runCue===null)advance();return}
+ if(state==='play'&&!drill&&!challenge&&canRun()&&(room||runMode)){advance();return}
  if(room){
   if(state==='play'&&!drill&&!runMode&&fieldOK()&&(!inBox()||!['held','pitch'].includes(flight))){smartF();return}
   if(state!=='play'||drill||runMode||!inBox())return
@@ -2347,10 +2389,11 @@ onkeydown=e=>{
   if(k==='Escape'){e.preventDefault();if(room?.rev<0)fire(article.querySelector('button'));else close();return}
   if(beatStart!==null){
   if(k==='KeyE'&&room){e.preventDefault();if(!e.repeat)holdAct();return}
+  if(k==='KeyD'&&room){e.preventDefault();selectAim(PLUNK);return}
    if(k==='KeyH'){const sel=$('#pitchKind');sel.selectedIndex=(sel.selectedIndex+1)%3;return}
    if(e.target.matches?.('select')&&k.startsWith('Arrow'))return
    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5}[k]
-   if(step){e.preventDefault();if(abs(step)===5||floor(choice/5)===floor((choice+step)/5))selectAim(max(0,min(24,choice+step)));return}
+   if(step){e.preventDefault();if(choice===PLUNK)return selectAim(12);if(abs(step)===5||floor(choice/5)===floor((choice+step)/5))selectAim(max(0,min(24,choice+step)));return}
    if(k==='KeyF'||k==='Space'||k==='Enter'||k==='NumpadEnter'){e.preventDefault();releasePitch();return}
    if(digit){e.preventDefault();selectAim(inner[digit-1])}
    return

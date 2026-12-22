@@ -160,6 +160,28 @@ act.n=0
  }
  console.log('pitch rules, hit, stale revision, base order and baserunning race OK')
 }
+// --- hit by a pitch
+{
+ const M=[0,0,32.6,0],BOX=[-.82,0,51.25,0],random=Math.random
+ const start=async race=>{
+  const {ctx,room,go}=await setup(),a=connect(room,ctx,{id:1,op:'create'}),b=connect(room,ctx,{id:2})
+  if(race)act(go,a,'duel');go(b,{t:'p',p:BOX})
+  return {a,go,at:(from,aim=[-2,1,.5,.5])=>{const [p,q]=a.last('s').slot===0?[a,b]:[b,a];clock+=50;go(q,{t:'p',p:from});act(go,p,'pitch',aim,M);return (event,pose)=>{act(go,q,'miss',event,pose);return a.last('s')}}}
+ }
+ Math.random=()=>.5
+ let g=await start(false)
+ let s=g.at(BOX)([0],BOX);assert.equal(s.res,'HBP');assert.deepEqual(s.count,[0,0]);assert(Math.abs(s.event[0]+.82)<.1,'thrown at the batter')
+ s=g.at([.9,0,51,0])([0],[.9,0,51,0]);assert.equal(s.res,'HBP','follows a batter on the other side of the plate')
+ s=g.at(BOX)([0],[-1.4,0,51.25,0]);assert.equal(s.res,null,'dodged');assert.deepEqual(s.count,[1,0],'a dodged pitch is a ball')
+ s=g.at(BOX)([1],BOX);assert.equal(s.res,null);assert.deepEqual(s.count,[1,1],'swinging at it is a strike')
+ s=g.at([-1.5,0,51.25,0],[3,1,.5,.5])([0],[-.4,0,51.25,0]);assert.equal(s.res,'lean','no base for leaning in');assert.deepEqual(s.count,[2,1])
+ s=g.at([-.35,0,51.25,0],[1,1,.5,.5])([0],[-.35,0,51.25,0]);assert.deepEqual(s.count,[2,2],'a strike is a strike even close to the body')
+ act(g.go,g.a,'pitch',[-2,2,.5,.5],M);assert.equal(g.a.last('s').phase,'miss','no other cells off the grid')
+ g=await start(true)
+ s=g.at(BOX)([0],BOX);assert.equal(s.phase,'duelEnd');assert.deepEqual(s.event,[6,0,1,-1],'a race runner is sent to first')
+ Math.random=random
+ console.log('hit by a pitch: on purpose, dodged, leaned in, swung at OK')
+}
 // --- leaving, disconnect grace, host closing, expiry
 {
  const {ctx,db,room,go}=await setup()
