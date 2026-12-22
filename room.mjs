@@ -2,9 +2,12 @@
 // Rules are unchanged from the former D1 implementation. Only the transport and storage differ.
 // Positions are relayed from memory. Gameplay state (g) is persisted without waiting for confirmation.
 const GRACE=30000,HEARTBEAT=10000,MAX_WATCHERS=40
-const OPS=new Set(['leave','reset','swap','pitch','hit','miss','out','stop','base','duel'])
+const OPS=new Set(['leave','reset','swap','pitch','hit','miss','out','stop','base','duel','lead','pick'])
+const TOSS_GRACE=120
 const DUEL={gap:4000,stall:45000}
 // How an at-bat ended, as sent to the clients.
+// Between pitches, when runners may lead off and the pitcher may throw over.
+const IDLE=['ready','miss','foul']
 const PLAY={out:0,run:1,hr:2,K:3,BB:4,double:5}
 const poseOK=a=>Array.isArray(a)&&a.length<=8&&a.every(n=>Number.isFinite(n)&&Math.abs(n)<500)
 const open=ws=>ws.readyState===1
@@ -16,7 +19,7 @@ export class Room{
   this.ready=ctx.blockConcurrencyWhile(async()=>{
    const g=this.g=(await ctx.storage.get('g'))||null
    // A room saved by an older version may be in a mode that no longer exists.
-   if(g&&(g.duel&&!g.duel.at||['race','raceEnd'].includes(g.phase))){g.duel=null;this.reset(Date.now())}
+   if(g&&(g.duel&&!g.duel.lead||['race','raceEnd'].includes(g.phase))){g.duel=null;this.reset(Date.now())}
   })
  }
  async fetch(req){
@@ -101,19 +104,44 @@ export class Room{
    const d=g.duel
    if(d.open&&g.phase==='hit'&&g.hrAt&&now>=g.hrAt){this.duelEnd(now,'hr',4);changed=true}
    else if(d.open&&g.phase==='hit'&&now-g.hitAt>DUEL.stall){const b=g.users[g.ids[1]]?.b||0;this.duelEnd(now,b?'run':'out',b);changed=true}
-   else if(g.phase==='duelEnd'&&now>=d.next){g.ids.push(g.ids.shift());this.reset(now);d.open=true;changed=true}
+   else if(g.phase==='duelEnd'&&now>=d.next){g.ids.push(g.ids.shift());this.reset(now);d.open=true;this.holdRunner(0);changed=true}
+   if(d.pick&&now>=d.pick.due+TOSS_GRACE){
+    const k=g.ids[1],from=d.at[k],out=leadAt(d.lead,d.pick.due)>.15
+    if(out)d.at[k]=0
+    this.note(out?'pickout':'pickoff',from,d.at[k]);this.holdRunner(d.picks);changed=true
+   }
+   if(d.steal&&now>=d.steal.due&&g.phase!=='hit'&&g.phase!=='pitch'){this.settleSteal();changed=true}
+  }
+  // The runner gets a little grace for the trip of their last message.
+  if(g.phase==='hit'&&g.toss&&now>=g.toss.due+TOSS_GRACE){this.playOver(now);changed=true}
+  if(g.phase==='hit'&&g.plan&&!g.toss&&now>=g.hitAt+g.plan.t*1000){
+   const p=g.plan
+   if(p.fly){this.phase('out',[],now);this.duelEnd(now,'out',0)}
+   else this.throwTo(p.x,p.z,FIELD_PICK,now)
+   changed=true
   }
   if(g.phase==='hit'&&g.rule&&now>=g.rule.due&&['double','foul'].includes(g.rule.type)){
    const second=g.users[g.ids[1]]
    if(second)second.b=g.rule.type==='double'?2:0
    g.calls=[];this.phase(g.rule.type,[],now);changed=true
    // A foul is a strike until there are two.
-   if(g.rule.type==='foul'){const c=g.count||(g.count=[0,0]);if(c[1]<2)c[1]++}
+   if(g.rule.type==='foul'){if(g.duel)this.holdRunner(g.duel.picks);const c=g.count||(g.count=[0,0]);if(c[1]<2)c[1]++}
    else this.duelEnd(now,'double',2)
   }
   return changed
  }
- phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data;g.res=null}
+ phase(p,data,now){const g=this.g;g.changed=now;g.rev++;g.phase=p;g.event=data;g.res=null;g.toss=g.plan=null}
+ // A grounder in hand is thrown to the bag ahead of the batter.
+ throwTo(x,z,pause,now){
+  const g=this.g,bag=g.users[g.ids[1]]?.b||0
+  if(g.rule?.type==='double')g.rule=null
+  g.toss={at:now,due:now+Math.round((throwTime(x,z,bag)+pause)*1000),bag,x,z,ai:!!pause}
+ }
+ // The ball has beaten the runner to the next bag: the batter keeps the bases already touched.
+ playOver(now){
+  const b=this.g.users[this.g.ids[1]]?.b||0
+  this.phase(b?'end':'out',[],now);this.duelEnd(now,b?'run':'out',b)
+ }
  reset(now,p='ready'){
   const g=this.g
   this.phase(p,[],now);g.rule=null;g.hrAt=0;g.calls=[]
@@ -126,16 +154,33 @@ export class Room{
  duelStart(now){
   const g=this.g
   // In a rematch the loser bats first.
-  if(g.phase==='duelDone')g.ids.push(g.ids.shift())
-  g.duel={n:0,open:true,next:0,at:{}}
+  if(g.phase==='duelDone'&&g.event[3]===1)g.ids.push(g.ids.shift())
+  g.duel={n:0,open:true,next:0,at:{},seq:0}
+  this.holdRunner(0)
   this.reset(now)
  }
+ // Puts the runner back on the bag. `picks` counts the throws over in this at-bat.
+ holdRunner(picks){const d=this.g.duel;d.lead={m:0,dir:-1,t:0};d.pick=d.steal=null;d.picks=picks}
+ note(kind,from,to){const d=this.g.duel;d.note={id:++d.seq,kind,from,to}}
+ settleSteal(){
+  const g=this.g,d=g.duel,k=g.ids[1],from=d.at[k]
+  d.at[k]=d.steal.ok?from+1:0
+  this.note(d.steal.ok?'steal':'caught',from,d.at[k]);this.holdRunner(d.picks)
+ }
  duelEnd(now,kind,bases){
-  const g=this.g,d=g.duel,k=g.ids[1]
+  const g=this.g,d=g.duel,k=g.ids[1],other=g.ids[0]
   if(!d?.open||!k)return
+  // A runner who was already going takes an extra base on a hit; on a strikeout the steal stands by itself.
+  if(d.steal){if(kind==='K')this.settleSteal();else if(bases&&kind!=='BB')bases++}
   const from=d.at[k]||0,to=Math.min(4,from+bases)
-  d.at[k]=to;d.open=false;d.n++;d.next=now+DUEL.gap
-  this.phase(to===4?'duelDone':'duelEnd',[PLAY[kind],from,to],now)
+  d.at[k]=to;d.open=false;d.n++;d.next=now+DUEL.gap;this.holdRunner(0)
+  // Both players get the same number of at-bats. 0/1: that slot has won, 2: both are home, 3: one last at-bat.
+  let win=-1
+  if(d.n%2){if(to===4)win=3}
+  else if(to===4&&d.at[other]===4){win=2;d.at[k]=d.at[other]=3}
+  else if(to===4)win=1
+  else if(d.at[other]===4)win=0
+  this.phase(win===0||win===1?'duelDone':'duelEnd',[PLAY[kind],from,to,win],now)
  }
  remove(k,now){
   const g=this.g,i=g.ids.indexOf(k)
@@ -192,9 +237,23 @@ export class Room{
     else if(host&&op==='duel'&&g.duel){g.duel=null;this.reset(now)}
     else if(host&&op==='reset'){g.duel=null;this.reset(now)}
     else if(online&&op==='swap'&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&!g.duel&&i<2){ids.push(ids.shift());this.reset(now)}
-    else if(online&&op==='pitch'&&i===0&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3)&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
+    else if(op==='lead'&&i===1&&g.duel?.open&&IDLE.includes(p)&&!g.duel.steal&&[1,2].includes(g.duel.at[key])){
+     const l=g.duel.lead,dir=l.dir>0?-1:1
+     if(dir<0||!g.duel.pick)g.duel.lead={m:leadAt(l,now),dir,t:now}
+    }
+    else if(op==='pick'&&i===0&&g.duel?.open&&IDLE.includes(p)&&!g.duel.steal&&!g.duel.pick&&g.duel.picks<2&&[1,2].includes(g.duel.at[ids[1]])&&Math.hypot(pose[0],pose[2]-32.6)<1){
+     const bag=g.duel.at[ids[1]]-1
+     g.duel.picks++;g.duel.pick={bag,at:now,due:now+Math.round(pickTime(bag)*1000)}
+    }
+    else if(online&&op==='pitch'&&i===0&&!g.duel?.pick&&!g.duel?.steal&&!['hit','pitch','duelEnd','duelDone'].includes(p)&&Math.hypot(pose[0],pose[2]-32.6)<1&&(event.length===4||event.length===5&&[0,1,2].includes(event[4]))&&event.slice(0,2).every(n=>Number.isInteger(n)&&n>=-1&&n<=3)&&event.slice(2,4).every(n=>n>=.16&&n<=1.8)){
      const rhythm=cadence(event[2],event[3],u.tempo)
      u.tempo=rhythm.tempo;this.reset(now,'pitch');g.event=[...locate([event[0],event[1],rhythm.error]),event[2]+event[3],event[4]||0]
+     const d=g.duel,at=d?.at[ids[1]]||0
+     if(d?.open&&[1,2].includes(at)){
+      const m=leadAt(d.lead,now),release=now+Math.min(2.5,Math.max(.45,event[2]+event[3]))*1000
+      this.holdRunner(d.picks)
+      if(m>=STEAL_LEAD)d.steal={from:at,m,ok:stealSafe(at,m,event[4]||0),go:release,due:release+(27.4-m)/STEAL_PACE*1000}
+     }
     }
     else if(i===1&&p==='pitch'&&op==='hit'&&event.length===6&&inside(g.event)){
      this.phase('hit',event,now)
@@ -202,7 +261,7 @@ export class Room{
      if(!['foul'].includes(ruling.type))g.count=[0,0]
      g.rule={type:ruling.type,due:now+ruling.time*1000}
      const t=['hr','roofHR'].includes(ruling.type)?ruling.time:0
-     g.hrAt=t?now+Math.round(t*1000):0;g.hitAt=now
+     g.hrAt=t?now+Math.round(t*1000):0;g.hitAt=now;g.plan=fieldPlan(event)
     }
     else if(i===1&&p==='pitch'&&op==='miss'){
      const swung=!!event[0],pitch=g.event,c=g.count||(g.count=[0,0])
@@ -210,18 +269,18 @@ export class Room{
      if(swung||inside(pitch))c[1]++;else c[0]++
      if(c[1]>=3||c[0]>=4){g.res=c[1]>=3?'K':'BB';g.count=[0,0];this.duelEnd(now,g.res,g.res==='BB'?1:0)}
     }
-    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt){
-     // A caught fly is an out. A ball fielded off the ground stops the runner at the last base touched.
-     const b=event[0]?0:users[ids[1]].b
-     this.phase('out',[],now);this.duelEnd(now,b?'run':'out',b)
+    else if(i===0&&p==='hit'&&op==='out'&&!g.hrAt&&!g.toss){
+     // A caught fly is an out. A grounder is thrown to the next bag, and the runner may still beat the throw.
+     if(event[0]){this.phase('out',[],now);this.duelEnd(now,'out',0)}
+     else this.throwTo(pose[0],pose[2],0,now)
     }
-    else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.hrAt&&!['double','foul'].includes(g.rule?.type)){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
+    else if(i===1&&p==='hit'&&op==='stop'&&u.b&&!g.plan?.fly&&!g.hrAt&&!['double','foul'].includes(g.rule?.type)){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
     else if(op==='base'&&p==='hit'&&i===1&&!['double','foul'].includes(g.rule?.type)&&u.b<4&&event[0]===u.b+1){
-     const [X,Z]=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]][u.b]
+     const [X,Z]=BAGS[u.b]
      if(Math.hypot(pose[0]-X,pose[2]-Z)<=bagRadius(!!pose[4])&&pose[1]<.32){
       g.calls.push([++g.seq,i+1,++u.b]);g.calls=g.calls.slice(-30)
-      const home=g.duel?.open&&(g.duel.at[key]||0)+u.b>=4
-      if(u.b===4||home){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
+      const home=g.duel?.open&&(g.duel.at[key]||0)+u.b+(g.duel.steal?1:0)>=4&&!g.plan?.fly
+      if(u.b===4||home||g.toss){this.phase('end',[],now);this.duelEnd(now,'run',u.b)}
      }
     }
    }
@@ -234,7 +293,10 @@ export class Room{
   const g=this.g,{ids,users}=g,slot=key==null?-1:ids.indexOf(key)
   return {
    t:'s',rev:g.rev,phase:g.phase,event:g.event,calls:g.calls,ruling:g.rule?.type,count:g.count||[0,0],res:g.res||null,title:g.title||'고척돔',listed:g.listed===true,
-   duel:g.duel?{n:g.duel.n,at:g.ids.slice(0,2).map(k=>g.duel.at[k]||0)}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
+   toss:g.toss?{bag:g.toss.bag,x:g.toss.x,z:g.toss.z,ms:g.toss.due-g.toss.at,hold:.7+(g.toss.ai?FIELD_PICK:0)}:null,duel:g.duel?{n:g.duel.n,at:g.ids.slice(0,2).map(k=>g.duel.at[k]||0),
+    lead:{m:leadAt(g.duel.lead,now),dir:g.duel.lead.dir},picks:2-g.duel.picks,note:g.duel.note||null,
+    pick:g.duel.pick?{bag:g.duel.pick.bag,ms:g.duel.pick.due-g.duel.pick.at,age:now-g.duel.pick.at}:null,
+    steal:g.duel.steal?{from:g.duel.steal.from,m:g.duel.steal.m,wait:g.duel.steal.go-now}:null}:null,serverTime:now,changed:g.changed||now,hr:!!g.hrAt&&now>=g.hrAt,host:key!=null&&key===g.host,slot,tempo:slot>=0?users[key].tempo||0:0,
    online:ids.length>1&&ids.slice(0,2).every(k=>this.connected(k)),
    players:ids.map(k=>{
     const live=this.pos.get(k),src=live&&live.t>users[k].t?live:users[k]
@@ -270,6 +332,10 @@ export class Room{
   if(g.hrAt>now)next=Math.min(next,g.hrAt)
   const due=g.duel?.open&&g.phase==='hit'?g.hitAt+DUEL.stall+1:g.phase==='duelEnd'?g.duel.next:0
   if(due>now)next=Math.min(next,due)
+  if(g.duel?.pick)next=Math.min(next,g.duel.pick.due+TOSS_GRACE)
+  if(g.duel?.steal&&g.duel.steal.due>now)next=Math.min(next,g.duel.steal.due)
+  if(g.phase==='hit'&&g.plan&&!g.toss)next=Math.min(next,g.hitAt+g.plan.t*1000)
+  if(g.phase==='hit'&&g.toss)next=Math.min(next,g.toss.due+TOSS_GRACE)
   this.ctx.storage.setAlarm(Math.max(next,now+1)+1)
  }
  async alarm(){

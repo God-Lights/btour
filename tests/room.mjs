@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import {fakeContext,fakeDB,connect,FakeSocket} from './fakes.mjs'
 const {Room}=await import(process.cwd()+'/dist/server/index.js')
+const {roomContact,buntContact,traceHit,fieldPlan}=await import(process.cwd()+'/client/control.mjs')
+// --- contact: timing decides the hit
+{
+ const kind=(mode,t)=>traceHit([0,1.08,50.8,...roomContact(mode,t,[0,1.08])]).type
+ assert(/hr/i.test(kind('normal',0)));assert(/hr/i.test(kind('loft',0)))
+ for(const t of [.15,.3,.5,.8,-.3,-.8])assert.equal(kind('normal',t),'live','timing '+t+' stays in play')
+ assert.equal(kind('normal',2),'foul')
+ const pace=t=>Math.hypot(...buntContact(t,0));assert(pace(0)<pace(.3)&&pace(.3)<pace(.8),'better timing deadens a bunt')
+ console.log('contact curve OK')
+}
 let clock=1e12;Date.now=()=>clock
 async function setup(){
  const ctx=fakeContext(),db=fakeDB(),room=new Room(ctx,{DB:db})
@@ -85,33 +95,67 @@ act.n=0
    return {room,a,b,s,go,roles,
     hit:(v=[0,1,50,0,3,-20])=>{const [p,q]=roles();act(go,p,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(go,q,'hit',v);assert.equal(s().phase,'hit')},
     run:n=>{const q=roles()[1];for(let k=1;k<=n;k++)act(go,q,'base',[k],BAG[k-1])},
-    stop:()=>act(go,roles()[1],'stop'),field:fly=>act(go,roles()[0],'out',[+fly]),
+    stop:()=>act(go,roles()[1],'stop'),field:fly=>act(go,roles()[0],'out',[+fly],[0,0,20,0]),
+    beaten:async()=>{assert.equal(s().phase,'hit','the runner keeps going while the ball is in the air');clock+=s().toss.ms+200;await room.alarm()},
     next:async()=>{clock+=4100;await room.alarm();assert.equal(s().phase,'ready')},
     // bases of [a, b] whatever their current slots
     at:()=>s().slot===0?s().duel.at:[...s().duel.at].reverse()}
   }
-  const g=await start()
+  const g=await start(),ev=(...e)=>assert.deepEqual(g.s().event,e)
+  const strikeout=()=>{for(let n=0;n<3;n++){const [p,q]=g.roles();act(g.go,p,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(g.go,q,'miss',[1])}}
+  // Beating a throw home from third, and advancing `n` bases in an at-bat.
+  const single=n=>{g.hit();g.run(n);if(g.s().phase==='hit')g.stop()}
   assert.deepEqual(g.at(),[0,0])
-  g.hit();g.run(1);g.stop();assert.deepEqual(g.s().event,[1,0,1]);assert.deepEqual(g.at(),[0,1],'b singles')
+  single(1);ev(1,0,1,-1);assert.deepEqual(g.at(),[0,1],'b singles')
   await g.next();assert.equal(g.s().slot,1,'a bats next')
   act(g.go,g.a,'swap');assert.equal(g.s().slot,1,'no manual swap during a race')
-  g.hit();g.run(1);g.field(true);assert.deepEqual(g.s().event,[0,0,0],'a caught fly takes nothing')
+  g.hit();g.run(1);g.field(true);ev(0,0,0,-1)
   await g.next()
-  g.hit();g.run(2);g.field(false);assert.deepEqual(g.s().event,[1,1,3],'a double moves the runner from first to third');assert.deepEqual(g.at(),[0,3])
+  g.hit();g.run(2);g.field(false);assert.equal(g.s().toss.bag,2,'thrown to third');await g.beaten();ev(1,1,3,-1);assert.deepEqual(g.at(),[0,3])
   await g.next()
-  g.hit();g.field(false);assert.deepEqual(g.s().event,[0,0,0],'fielded before first base')
+  g.hit();g.field(false);await g.beaten();ev(0,0,0,-1)
   await g.next()
-  g.hit();g.run(1);assert.equal(g.s().phase,'duelDone','the runner on third scores on a single');assert.deepEqual(g.s().event,[1,3,4])
+  // The first batter comes home: the other player still has one at-bat.
+  g.hit();g.run(1);ev(1,3,4,3);assert.equal(g.s().phase,'duelEnd','one last at-bat')
+  await g.next();strikeout();ev(3,0,0,0);assert.equal(g.s().phase,'duelDone','the last at-bat came up short')
   act(g.go,g.a,'duel');assert.equal(g.s().phase,'ready');assert.deepEqual(g.at(),[0,0]);assert.equal(g.s().slot,1,'the loser bats first in a rematch')
-  // strikeout, walk, home run
-  for(let n=0;n<3;n++){const [p,q]=g.roles();act(g.go,p,'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(g.go,q,'miss',[1])}
-  assert.deepEqual(g.s().event,[3,0,0])
+  g.hit();g.field(false);clock+=500;act(g.go,g.roles()[1],'base',[1],BAG[0]);ev(1,0,1,-1)
+  await g.next();strikeout();ev(3,0,0,-1)
   await g.next()
-  g.hit([0,1,50,0,24,-38]);assert.equal(g.s().phase,'hit');clock+=9000;await g.room.alarm()
-  assert.equal(g.s().phase,'duelDone');assert.deepEqual(g.s().event,[2,0,4],'a home run wins at once')
+  const homer=async()=>{g.hit([0,1,50,0,24,-38]);assert.equal(g.s().phase,'hit');clock+=9000;await g.room.alarm()}
+  await homer();ev(2,1,4,3)
+  await g.next();await homer();ev(2,0,4,2);assert.equal(g.s().phase,'duelEnd');assert.deepEqual(g.at(),[3,3],'both home: extra at-bats from third')
+  await g.next();strikeout();await g.next();single(1);ev(1,3,4,1);assert.equal(g.s().phase,'duelDone','the second batter wins at once')
+  // --- the computer's fielders: a fly is caught, a grounder is thrown to the next bag
+  act(g.go,g.a,'duel')
+  const fly=[0,1,50,0,14,-29],roller=[0,1,50,-9,1,-24]
+  assert.equal(fieldPlan(fly).fly,true);assert.equal(fieldPlan(roller).fly,false)
+  g.hit(fly);g.run(1);g.stop();assert.equal(g.s().phase,'hit','no stopping under a fly ball')
+  clock+=fieldPlan(fly).t*1000+20;await g.room.alarm();ev(0,0,0,-1)
+  await g.next()
+  g.hit(roller);assert.equal(g.s().toss,null);clock+=fieldPlan(roller).t*1000+20;await g.room.alarm()
+  assert.equal(g.s().toss.bag,0,'thrown to first');await g.beaten();ev(0,0,0,-1)
+  // --- leading off, the pickoff and the steal
+  await g.next();single(1);await g.next();strikeout();await g.next()
+  const pitcher=()=>g.roles()[0],runner=()=>g.roles()[1],duel=()=>g.s().duel
+  const throwOver=()=>act(g.go,pitcher(),'pick',[],[0,0,32.6,0])
+  assert.equal(duel().at[1],1);act(g.go,runner(),'lead');clock+=1500;throwOver()
+  assert.equal(duel().pick.bag,0);assert.equal(duel().picks,1)
+  act(g.go,pitcher(),'pitch',[1,1,.5,.5],[0,0,32.6,0]);assert.notEqual(g.s().phase,'pitch','no pitch during a pickoff')
+  act(g.go,runner(),'lead');clock+=1300;await g.room.alarm();assert.equal(duel().note.kind,'pickoff');assert.equal(duel().at[1],1,'back in time')
+  act(g.go,runner(),'lead');clock+=3000;throwOver();clock+=1300;await g.room.alarm()
+  assert.equal(duel().note.kind,'pickout');assert.equal(duel().at[1],0,'picked off')
+  throwOver();assert.equal(duel().pick,null,'nobody on base')
+  single(1);await g.next();strikeout();await g.next()
+  assert.equal(duel().at[1],1);act(g.go,runner(),'lead');clock+=3500
+  act(g.go,pitcher(),'pitch',[1,1,.5,.5],[0,0,32.6,0]);assert.equal(duel().steal.from,1);act(g.go,runner(),'miss',[1])
+  clock+=4000;await g.room.alarm();assert.equal(duel().note.kind,'steal');assert.equal(duel().at[1],2,'second base stolen')
+  // from second the throw to third is short
+  act(g.go,runner(),'lead');clock+=3500;act(g.go,pitcher(),'pitch',[1,1,.5,.5],[0,0,32.6,0]);act(g.go,runner(),'miss',[0])
+  clock+=4000;await g.room.alarm();assert.equal(duel().note.kind,'caught');assert.equal(duel().at[1],0)
   act(g.go,g.a,'reset');assert.equal(g.s().duel,null,'reset ends the race')
   // an at-bat nobody finishes ends by itself
-  act(g.go,g.a,'duel');g.hit();g.run(1);clock+=46000;await g.room.alarm();assert.deepEqual(g.s().event,[1,0,1])
+  act(g.go,g.a,'duel');g.hit();g.run(1);clock+=46000;await g.room.alarm();ev(1,0,1,-1)
   act(g.go,g.a,'duel');assert.equal(g.s().duel,null,'the host can stop the race')
  }
  console.log('pitch rules, hit, stale revision, base order and baserunning race OK')

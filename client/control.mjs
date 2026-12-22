@@ -74,6 +74,65 @@ export function aimPoint(col,row){
 }
 export function bagRadius(sliding){return sliding?1.2:.9}
 
+// Multiplayer contact. `t` is the timing error in twelfths of a second (early is negative), `d` the pitch location.
+// The curve is tuned against the fielders below: a perfect swing leaves the park, a good one is a line drive that needs
+// a gap, and a poor one is a grounder or a pop-up. Early and late swings, and the way the batter faces, place the ball.
+const CONTACT=[[0,38.4,18],[.07,36.5,17],[.085,34,12],[.16,37,8],[.3,34,6],[.5,31,4.6],[.7,28,2.5],[.9,22,-.5],[1,7,12],[1.61,5,13]]
+export function roomContact(mode,t,d,yaw=0){
+ const a=Math.abs(t),cost=Math.abs(d[0])*4+Math.abs(d[1]-1.08)*1.6
+ const send=(angle,speed,up)=>[-Math.sin(angle)*speed,up,-Math.cos(angle)*speed]
+ if(mode==='bunt')return buntContact(t,yaw+t*.8-d[0]*.32)
+ // All or nothing: out of the park, or a long fly that the pitcher can run under.
+ if(mode==='loft')return send(yaw+t*.26-d[0]*.32,Math.max(4,23.5-a*34-cost),30)
+ if(a>1.61)return send(Math.sign(t)*.97,24,8)
+ let i=1
+ while(i<CONTACT.length-1&&a>CONTACT[i][0])i++
+ const [p,n]=[CONTACT[i-1],CONTACT[i]],u=(a-p[0])/(n[0]-p[0])
+ return send(yaw+t*.85-d[0]*.32,p[1]+(n[1]-p[1])*u-cost,p[2]+(n[2]-p[2])*u)
+}
+// The better the timing, the deader the bunt. Poor timing pushes it hard at a fielder or pops it up.
+export function buntContact(t,angle){
+ const a=Math.abs(t),speed=a>.9?3.5:5.5+a*7
+ return [-Math.sin(angle)*speed,a>.9?6.5:.6+.9*a,-Math.cos(angle)*speed]
+}
+export const BAGS=[[19.4,31.6],[0,12.2],[-19.4,31.6],[0,51]]
+// Seconds from picking up a grounder at (x,z) until the throw reaches the bag.
+export function throwTime(x,z,bag){return .7+Math.hypot(x-BAGS[bag][0],z-BAGS[bag][1])/32}
+// The pitcher (0) is a player in multiplayer; the other eight are played by the computer.
+export const FIELDERS=[[0,32.6],[19.4,31.6],[10,15],[-19.4,31.6],[0,52.9],[-10,15],[34,-16],[0,-31],[-34,-16]]
+export const FIELD_PACE=5.6,FIELD_PICK=.2
+export const fieldReact=k=>k===4?.85:.55
+// Which computer fielder gets to a batted ball first, where and when. It depends on the hit alone, so the server and
+// both clients work out the same play without sending any positions.
+export function fieldPlan(event){
+ if(traceHit(event).type!=='live')return null
+ let [x,y,z,vx,vy,vz]=event,bounced=false,roof=false
+ for(let i=1;i<=2600;i++){
+  const t=i*.005
+  x+=vx*.005;z+=vz*.005;y+=vy*.005-4.905*.005**2;vy-=.04905
+  const r=Math.hypot(x,z)
+  if(!roof&&y>=67.72-.00345*r*r){roof=true;vx*=.35;vz*=.35;vy=-Math.abs(vy)*.28}
+  if(y<=.105){
+   bounced=true;y=.105;vy=Math.abs(vy)*.46
+   if(vy<.55){vy=0;vx*=.99;vz*=.99}else{vx*=.72;vz*=.72}
+  }
+  if(r>69.3){x*=69.2/r;z*=69.2/r;vx*=-.2;vz*=-.2}
+  if(y>2.35)continue
+  for(let k=1;k<FIELDERS.length;k++){
+   const late=t-fieldReact(k)
+   if(late>-.1&&Math.hypot(x-FIELDERS[k][0],z-FIELDERS[k][1])<=1.05+FIELD_PACE*Math.max(0,late))return {t,x,z,k,fly:!bounced}
+  }
+ }
+ return {t:13,x,z,k:7,fly:false}
+}
+// Seconds from release to the plate: fastball, changeup, power pitch.
+export const PITCH_TIME=[1.08,1.28,.92]
+// Leading off, pickoffs and steals in the baserunning race.
+export const LEAD_MAX=5,STEAL_LEAD=3,STEAL_PACE=8.2
+export function leadAt(lead,now){return lead?Math.max(0,Math.min(LEAD_MAX,lead.m+(lead.dir>0?1.4:-5.5)*Math.max(0,now-lead.t)/1000)):0}
+export function pickTime(bag){return .35+Math.hypot(BAGS[bag][0],BAGS[bag][1]-32.6)/32}
+// The runner goes when the pitch is released; the catcher throws once it arrives.
+export function stealSafe(from,lead,kind){return (27.4-lead)/STEAL_PACE<(PITCH_TIME[kind]||PITCH_TIME[0])+.6+Math.hypot(BAGS[from][0],BAGS[from][1]-51)/32}
 export function hitPoints(ms){
  if(ms===null)return 0
  const d=Math.abs(ms)
