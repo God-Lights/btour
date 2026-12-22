@@ -2405,20 +2405,6 @@ let combined=true,sessionKey='',challenge=null,requestSeq=0
 function playerLabel(row){
  return validNickname(row.nickname)?row.nickname:'선수 '+row.player
 }
-function nicknameForm(){
- return '<label>공개 선수 이름<input id="publicName" maxlength="10" autocomplete="off" placeholder="예) 고척히어로"></label><p class="note">랭킹에 표시돼요. 실명이나 학번 대신 별명을 써 주세요.</p>'
-}
-function readNickname(){
- const nick=$('#publicName').value.normalize().trim()
- if(validNickname(nick))return nick
- $('#err').textContent='한글·영문을 포함한 1~10자로 입력하세요. 숫자 5자리는 연속으로 쓸 수 없어요.'
-}
-function renamePlayer(d){
- popup('공개 선수 이름',nicknameForm()+'<b id="err"></b>')
- $('#publicName').value=d.nickname||cfg.name
- button(article,'랭킹에 적용',()=>{const nickname=readNickname();if(nickname)ranking('rename',{nickname})},true)
- button(article,'취소',loginSolo)
-}
 // Multiplayer accounts: GL Account proves who you are, the service keeps its own session and profile.
 // Login starts only from the button, never automatically, even when GL Account is already signed in.
 let glUser=null
@@ -2615,19 +2601,20 @@ async function logoutMulti(){
 function loginSolo(){loginPlayer()}
 function loginPlayer(){
  if(sessionKey)return ranking('login')
- popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 처음에는 가입되고 다음부터 같은 브라우저에서 로그인됩니다.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">학번과 이름은 기기에서만 처리해요. 기존 공개 이름은 아래 이름을 수정할 때만 바뀌어요. 브라우저 데이터를 지우면 기존 기록에 접근할 수 없어요.</p>'+nicknameForm()+'<b id="err"></b>')
- $('#publicName').value=validNickname(cfg.name)?cfg.name:''
+ popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 처음에는 가입되고 다음부터 같은 브라우저에서 로그인됩니다.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 기기에서만 처리해요. 브라우저 데이터를 지우면 기존 기록에 접근할 수 없어요.</p><b id="err"></b>')
  button(article,'가입 / 로그인',async e=>{
   const num=$('#student').value,name=$('#studentName').value.normalize().trim().replace(/\s+/g,'')
   if(!/^\d{5}$/.test(num)||!/^\p{L}{1,24}$/u.test(name))return $('#err').textContent='학번 5자리와 이름을 확인하세요.'
-  const nickname=readNickname();if(!nickname)return
+  // The ranking shows the name itself, cut to the length the board holds.
+  const nickname=[...name].slice(0,10).join('')
+  if(!validNickname(nickname))return $('#err').textContent='이름은 한글이나 영문으로 입력하세요.'
   e.currentTarget.disabled=true
   try{
    const device=localStorage.gocheokDevice ||= crypto.randomUUID()
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device+'|'+num+'|'+name))
    if(modal.hidden||!$('#student'))return
    sessionKey=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
-   ranking('login',{nickname,keepName:nickname===cfg.name})
+   ranking('login',{nickname})
   }catch{sessionKey='';loginPlayer();$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
  },true)
  button(article,'뒤로',close)
@@ -2659,7 +2646,6 @@ async function ranking(op,data={}){
    popup('내 기록 삭제','최고점 '+d.best+'점이 랭킹에서 삭제됩니다. 복구할 수 없어요.')
    button(article,'취소',loginSolo,true);button(article,'삭제하기',()=>ranking('remove'))
   })
-  button(article,'공개 선수 이름 변경',()=>renamePlayer(d))
   button(article,'로그아웃',logoutGame)
   button(article,'메인 화면',close)
  }catch{
