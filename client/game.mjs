@@ -3,7 +3,7 @@ import {LEVELS,localSocket} from './ai.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
 document.body.prepend(renderer.domElement)
-let qualityCap=1.6,slowFrames=0
+let qualityCap=1.6,slowFrames=0,qualityTop=1.6,qualityRose=false
 let cfg={adaptive:true,eco:false,aimSize:7,aimOpacity:1,name:'SHIN',num:'9',q:mobile?1:2,s:1}
 try{Object.assign(cfg,JSON.parse(localStorage.dome))}catch{}
 function resize(){
@@ -28,6 +28,7 @@ return min(72.4,side+1.4*max(0,1-v*6)**2)-70
 function gap(a){return cos(a)<-.001&&cos(a)>-.645}
 function blind(a){return cos(a)<-.986}
 function face(a,r){return a-Math.atan((offset(a+.002)-offset(a-.002))/(.004*(r+offset(a))))}
+const chairs=[]
 function ring(c,r,y,w,h,d,a){
 if(r>=69&&r<100.3||r>60&&r<69&&y<10){
 let f=face(a,r),R=r+offset(a)
@@ -183,6 +184,9 @@ else if(lowWall){ring(PAD,70,.6,3.1,1.2,.4,a);ring(PADTOP,70,1.25,3.1,.13,.5,a)}
 else if(i%4!==0||cos(a)<0||gap(a)){ring(PAD,70,1.75,3.1,3.5,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
 if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
+// Bare concrete behind the fence where there are no stands, and a ledge between the fence and the first row elsewhere.
+if(gap(a))for(let r=72.6;r<103;r+=5)ring('#4b4e57',r,.03,r*tau/144+.12,.06,5.05,a)
+else if(!blind(a)&&!(i%4===0&&cos(a)>0)&&!lowWall){const h=2.3,low=dug(a)?DUG.ceil+.02:0;ring('#595964',70.85,(low+h+.25)/2,3.25,h+.25-low,1.4,a)}
 if(gap(a)||blind(a))continue
 let deck=tier(13,a)
 if(i%4){
@@ -221,6 +225,10 @@ if(p){
 }else if(j<3&&dug(t))ring(j%2?'#595964':'#646473',r,(DUG.ceil+.25+y)/2,r*step/6+.04,y-DUG.ceil-.25,1.07,t)
 else ring(j%2?'#595964':'#646473',r,y/2-.06,r*step/6+.04,y+.12,1.07,t)
 }
+// The ends of a stand: carry the stairs on solid concrete and close the side with a wall.
+const bare=t=>gap(t)||blind(t)&&j<14
+if(bare(a-step/2)){ring('#595964',r,y/2-.02,1.1,y+.02,1.07,a-.5/r);ring('#8f8c88',r,y/2+.45,.2,y+.9,1.07,a-1.1/r)}
+if(bare(a+step*1.5))ring('#8f8c88',r,y/2+.45,.2,y+.9,1.07,a+step+.08/r)
 const cut=portalAt(a,j)
 // On the upper infield deck the stairs that lead to an entrance are painted yellow.
 const yellow=j>=14&&cos(a)>0&&PORTALS.some(p=>p.j>=14&&apart(p.a,a)<.01)
@@ -240,7 +248,7 @@ for(let k=0;k<n;k++){
 let t=a+step/2+(k-(n-1)/2)*.63/r,col=seatColor(j,t,k+i)
 if(portalAt(t,j,1,cos(t)>0?1:0))continue
 if(j<3&&cos(a)>-.5)ring('#48515d',r-.34,y+.71,.63,.065,.28,t)
-ring(col,r+.2,y+.54,.55,.6,.11,t);ring(col,r,y+.28,.55,.12,.46,t);ring(dark,r,y+.12,.35,.23,.25,t)
+chairs.push([col,r,y,t])
 }
 }
 let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
@@ -250,7 +258,7 @@ const gateSigns={}
 for(const g in GATES)gateSigns[g]=texture(512,112,c=>{c.fillStyle='#0f7a55';c.fillRect(0,0,512,112);c.textBaseline='middle';c.fillStyle='#ffe14d';c.font='900 92px Arial';c.fillText(g,24,60);c.fillStyle='white';c.font='bold 62px sans-serif';c.fillText(GATES[g],112,60,384)})
 for(const {a,j,gate} of PORTALS){
  const floorY=tier(j-1,a),back=rowR(j+3)+.5,top=tier(j+3,a)+climb(a)+.5
- ring('#8f8c88',rowR(j)+1.5,floorY/2,3.7,floorY,4.06,a)
+ ring('#8f8c88',rowR(j)+1.5,floorY/2+.01,3.7,floorY+.02,4.02,a)
  for(const s of [-1,1])for(let k=0;k<4;k++){const r=rowR(j+k),h=tier(j+k,a)+.8-floorY;ring(cos(a)>0?'#bd8a2b':'#d9d9d4',r,floorY+h/2,.24,h,1.04,a+s*1.62/r)}
  ring('#d9d9d4',back-.1,(floorY+top)/2,3.5,top-floorY,.24,a)
  ring('#12151d',back-.25,floorY+1.08,2.2,2.16,.08,a);ring(light,back-.3,floorY+2.08,1.9,.06,.08,a)
@@ -466,21 +474,47 @@ let a=i*step+.085;if(gap(a)||blind(a))continue
 ring('#384050',87,tier(13,a)+.6,11,1.4,.4,a)
 if(i%12===0&&i!==0){ring(wine,87,tier(13,a)+1.38,10,2.7,1.1,a);panel(sign(i%2?'SNACK BAR':'TEAM STORE',wine,'white',512,66),86.36,tier(13,a)+1.62,a,9,1.2)}
 }
-// Split large seat and truss batches so Three can cull unseen sectors.
-for(const c in batches){
- const count=batches[c].length>2400?8:1
- const groups=Array.from({length:count},()=>[])
- for(const m of batches[c]){
-  const a=atan2(m.elements[12],m.elements[14])
-  groups[floor((a+PI)/tau*count)%count].push(m)
- }
- for(const arr of groups)if(arr.length){
-  const inst=new T.InstancedMesh(cube,mat(c),arr.length)
-  arr.forEach((m,i)=>inst.setMatrixAt(i,m))
-  inst.computeBoundingSphere();scene.add(inst)
- }
- delete batches[c]
+// Everything fixed is drawn in sectors, coloured per piece, so one draw covers all colours and unseen sectors are skipped.
+const paint=new T.MeshLambertMaterial({color:'#fff'}),glowPaint=new T.MeshBasicMaterial({color:'#fff'}),seatPaint=new T.MeshLambertMaterial({color:'#fff',vertexColors:true})
+// A seat is one shape: back, cushion and dark leg. From afar only the faces that can be seen are left.
+function seatShape(near){
+ const pos=[],nor=[],col=[]
+ const add=(x,y,z,w,h,d,faces,shade)=>{for(const [axis,sg] of faces){
+  const n=[0,0,0],u=[0,0,0],v=[0,0,0];n[axis]=sg;u[(axis+1)%3]=1;v[(axis+2)%3]=sg
+  for(const [p,q] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+   pos.push(x+(n[0]+u[0]*p+v[0]*q)*w/2,y+(n[1]+u[1]*p+v[1]*q)*h/2,z+(n[2]+u[2]*p+v[2]*q)*d/2);nor.push(...n);col.push(shade,shade,shade)}
+ }}
+ const sides=near?[[0,1],[0,-1]]:[]
+ add(0,.54,.2,.55,.6,.11,[[2,-1],[2,1],[1,1],...sides],1)
+ add(0,.28,0,.55,.12,.46,[[1,1],[2,-1],...sides],1)
+ add(0,.12,0,.35,.23,.25,[[2,-1],...sides],.03)
+ const g=new T.BufferGeometry
+ for(const [name,list] of [['position',pos],['normal',nor],['color',col]])g.setAttribute(name,new T.Float32BufferAttribute(list,3))
+ return g
 }
+const seatNear=seatShape(true),seatFar=seatShape(false),seatBlocks=[]
+{
+ const SECTORS=16,tint={},groups={}
+ const put=(kind,c,m)=>{
+  const a=atan2(m.elements[12],m.elements[14]),k=kind+floor((a+PI)/tau*SECTORS)%SECTORS
+  ;(groups[k]??=[]).push([tint[c]??=new T.Color(c),m])
+ }
+ for(const c in batches){for(const m of batches[c])put(materials[c]?.isMeshBasicMaterial?'glow':m.elements[13]>34?'roof':'solid',c,m);delete batches[c]}
+ for(const [c,r,y,a] of chairs){
+  const f=face(a,r),R=r+offset(a)
+  dummy.position.set(R*sin(a),y,R*cos(a));dummy.rotation.set(0,f,0,'YXZ');dummy.scale.set(R/r/cos(f-a),1,1);dummy.updateMatrix()
+  put('seat',c,dummy.matrix.clone())
+ }
+ chairs.length=0
+ for(const k in groups){
+  const list=groups[k],seat=k.startsWith('seat'),inst=new T.InstancedMesh(seat?seatNear:cube,seat?seatPaint:k.startsWith('glow')?glowPaint:paint,list.length)
+  list.forEach(([c,m],i)=>{inst.setMatrixAt(i,m);inst.setColorAt(i,c)})
+  inst.computeBoundingSphere();inst.matrixAutoUpdate=false;scene.add(inst)
+  if(seat)seatBlocks.push(inst)
+ }
+}
+// Seats more than about 25 m away use the light shape.
+function seatDetail(){for(const b of seatBlocks){const near=cam.position.distanceTo(b.boundingSphere.center)-b.boundingSphere.radius<12;b.geometry=near?seatNear:seatFar}}
 // ---- 응원하기: the player cheers from the cheering blocks or the platform with thunder sticks ----
 const cheer={until:0,beat:0,combo:0,last:0,side:1}
 const sticks=new T.Group;sticks.visible=false;scene.add(sticks)
@@ -2319,7 +2353,7 @@ function settings(){
  button(article,'적용',()=>{
   cfg.q=$('#quality').selectedIndex;cfg.s=+$('#sense').value;cfg.aimSize=+$('#size').value;cfg.aimOpacity=+$('#opacity').value
   for(const k of ['adaptive','eco'])cfg[k]=$('#'+k).checked
-  qualityCap=1.6;resize();save()
+  qualityCap=qualityTop=1.6;qualityRose=false;resize();save()
  },true)
  button(article,'취소',close)
 }
@@ -3384,14 +3418,17 @@ while(behind>0){const part=min(.05,behind);behind-=part;time+=part;update(part)}
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
-cheerFrame(performance.now());tutorialFrame();radar();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
+cheerFrame(performance.now());tutorialFrame();radar();seatDetail();cam.updateProjectionMatrix();renderer.render(scene,cam);frames++
 if(t-mark>700){
  if(cfg.adaptive&&!cfg.eco&&state==='play'&&!document.hidden){
   const fps=frames*1000/(t-mark)
   slowFrames=fps<(mobile?23:43)?max(0,slowFrames)+1:fps>(mobile?28:56)?min(0,slowFrames)-1:0
-  if(slowFrames>=3||slowFrames<=-8){
-   const ceiling=min(1.6,devicePixelRatio,[.7,1,1.6][cfg.q])
-   let next=slowFrames>0?max(.65,min(qualityCap,ceiling)-.15):qualityCap<ceiling?min(ceiling,qualityCap+.1):qualityCap
+  if(slowFrames>=2||slowFrames<=-8){
+   const ceiling=min(qualityTop,devicePixelRatio,[.7,1,1.6][cfg.q]),now=min(qualityCap,ceiling)
+   let next=qualityCap
+   // Drop straight to a resolution that suits the measured speed. A step up that proved too slow is not tried again.
+   if(slowFrames>0){if(qualityRose)qualityTop=max(.65,now-.1);next=max(.65,now*max(.6,min(.9,Math.sqrt(fps/(mobile?28:55)))));qualityRose=false}
+   else if(qualityCap<ceiling){next=min(ceiling,qualityCap+.1);qualityRose=true}
    // Resizing clears the picture, so draw it again before this frame is shown.
    if(next!==qualityCap){qualityCap=next;resize();renderer.render(scene,cam)}
    slowFrames=0
