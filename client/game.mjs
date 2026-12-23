@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,BALL,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
 import {LEVELS,localSocket} from './ai.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -35,60 +35,105 @@ box(c,R*sin(a),y,R*cos(a),w*R/r/cos(f-a),h,d,f)
 }else box(c,r*sin(a),y,r*cos(a),w,h,d,a)}
 function beam(c,u,v,w){let l=new T.Vector3(...u),r=new T.Vector3(...v);dummy.position.lerpVectors(l,r,.5);dummy.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),r.clone().sub(l).normalize());dummy.scale.set(w,w,l.distanceTo(r));dummy.updateMatrix();(batches[c]??=[]).push(dummy.matrix.clone())}
 function texture(w,h,draw){let el=document.createElement('canvas');el.width=w;el.height=h;draw(el.getContext('2d'));let map=new T.CanvasTexture(el);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;return new T.MeshBasicMaterial({map,side:T.DoubleSide})}
+// Colours of the real park, after the photographs in the dome's 10th anniversary white paper.
+const TRACK='#c0241f',TURF='#3d8c3a',CLAY='#bf6f49',PAD='#1d2f66',PADTOP='#3a5fae'
 const field=texture(3072,3072,c=>{
 c.scale(20,20);c.translate(76.8,76.8)
 function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill()}
-c.fillStyle='#a2492f';c.fillRect(-80,-80,160,160)
-c.beginPath();for(let i=0;i<=360;i++){let a=i*PI/180,r=66+offset(a);c.lineTo(r*sin(a),r*cos(a))}c.closePath();c.fillStyle='#4f8b43';c.fill()
-c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}
-for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('GodLights',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
+// Red turf rings the field: a thin strip along the outfield wall, a wide band in foul ground that narrows to the poles.
+c.fillStyle=TRACK;c.fillRect(-80,-80,160,160)
+const grass=()=>{
+ c.beginPath();for(let i=0;i<=120;i++){let a=1.83+i*(tau-3.66)/120,r=68.3+offset(a);c.lineTo(r*sin(a),r*cos(a))}
+ c.lineTo(-26,37.4);c.bezierCurveTo(-17,46.6,-12,58.8,0,58.8);c.bezierCurveTo(12,58.8,17,46.6,26,37.4);c.closePath()
+}
+const mow=()=>{for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}}
+grass();c.fillStyle=TURF;c.fill()
+c.save();c.clip();mow()
+for(let d of [-1,1]){c.save();c.translate(d*20.1,34.2);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('GodLights',d*-10.7,1.75);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d>0?6:-9,-1,3,1.7);c.restore()}
 c.restore()
-let clay='#c8703d'
-c.beginPath();c.moveTo(-2,53);c.lineTo(-22,33);c.arc(0,32.6,27,-2.98,-.16);c.lineTo(22,33);c.lineTo(2,53);c.closePath();c.fillStyle=clay;c.fill()
-c.save();c.translate(0,31.6);c.rotate(PI/4);c.fillStyle='#44884a';c.fillRect(-12,-12,24,24);c.restore()
+// Base paths are clay strips with turf on both sides; the skin arc runs from line to line.
+let clay=CLAY
+c.beginPath();c.moveTo(0,53.2);c.lineTo(-26.4,26.8);c.arc(0,32.6,27,PI+.215,-.215);c.lineTo(0,53.2);c.closePath();c.fillStyle=clay;c.fill()
+c.save();c.beginPath();c.moveTo(0,48.6);c.lineTo(17,31.6);c.lineTo(0,14.6);c.lineTo(-17,31.6);c.closePath();c.clip();c.fillStyle=TURF;c.fillRect(-20,10,40,42);mow();c.restore()
 for(let s of [-1,1]){disk(s*19.4,31.6,4,clay);c.strokeStyle='white';c.lineWidth=.16;c.beginPath();c.moveTo(0,51);c.lineTo(s*76,-25);c.stroke();c.strokeRect(s*.4,50,s*1.2,2)}
 disk(0,12.2,4,clay);disk(0,32.6,2.8,clay);disk(0,51,4,clay);c.strokeStyle='white';c.lineWidth=.09;for(let d of [-1,1]){c.strokeRect(.45*d,50,1.22*d,1.84);c.beginPath();c.arc(21*d,47,2.45,0,tau);c.stroke()}
 c.beginPath();c.moveTo(10.35,41.95);c.lineTo(19.65,32.65);c.stroke()
 for(let i=0;i<180000;i++){c.fillStyle=i%2?'#ffffff10':'#00000014';c.fillRect(Math.random()*150-75,Math.random()*150-75,.088,.09)}
 })
 mesh(new T.PlaneGeometry(153.6,153.6),field,0,0,0).rotation.x=-PI/2
-mesh(new T.CylinderGeometry(.9,2.8,.27,48),'#b56842',0,.135,32.6)
+mesh(new T.CylinderGeometry(.9,2.8,.27,48),CLAY,0,.135,32.6)
 box('white',0,.28,32.6,.6,.03,.15)
 for(let [x,z] of [[0,51],[19.4,31.6],[-19.4,31.6],[0,12.2]])box('white',x,.05,z,.48,.1,.48,PI/4)
 const light='#ffffff',steel='#535866',dark='#20212e',wine='#861538',stone='#777886'
 materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
-let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
-const wallAds=[ad,sign('GodLights','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('GodLights','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
+let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME',PAD,'white',1024,112)
+const wallAds=[['GodLights','#ffffff'],['GOCHEOK SKY DOME','#ffd34d'],['GodLights','#ff8fae'],['SKY DOME','#ffffff'],['GOCHEOK','#9fd3ff'],['FIGHTING','#ffd34d']].map(([t,c])=>{const m=sign(t,'#0000',c,1024,112);m.transparent=true;return m})
 function panel(m,r,y,a,w,h,fit=false){let R=r+offset(a),f=face(a,r),p=mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a));p.rotation.y=f+PI
 // Boxes made by ring() are narrowed by R/r near the dugouts; a fitted panel gets the same width so it ends where the box ends.
 if(fit)p.scale.x=R/r/cos(f-a)}
-function height(r){return 68-.00345*r*r}
+// 67.59 m at the crown.
+function height(r){return 67.59-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
 function tier(j,a){return 2.1+(j+1)*climb(a)+(j>=14?3:0)}
-function seatColor(j,a,k){
-if(cos(a)<-.64)return ['#6996a5','#689bab','#75a8b2'][k%3]
-if(j<4&&cos(a)>.93)return ['#99512a','#b46333','#8e4728'][k%3]
-if(j<3)return '#828991'
-if(j<14&&cos(a)>.05)return ['#899198','#92989c','#808a94'][k%3]
-if(j<10)return ['#536a7e','#496175','#63788c'][k%3]
-return ['#52677b','#3c5568','#586f84'][k%3]
+// Words picked out in white seats on the upper outfield deck, either side of the centre board.
+const GLYPH={G:'01110 10001 10000 10111 10001 10001 01110',O:'01110 10001 10001 10001 10001 10001 01110',D:'11100 10010 10001 10001 10001 10010 11100',L:'10000 10000 10000 10000 10000 10000 11111',I:'01110 00100 00100 00100 00100 00100 01110',H:'10001 10001 10001 11111 10001 10001 10001',T:'11111 00100 00100 00100 00100 00100 00100',S:'11111 10000 10000 11111 00001 00001 11111'}
+for(const k in GLYPH)GLYPH[k]=GLYPH[k].split(' ')
+function lettered(j,a){
+ const row=23-j;if(row<0||row>6)return false
+ // Two letters to a block, so the stairs fall between them.
+ const u=atan2(sin(a),-cos(a))/step,q=floor(u),word={'-3':' G','-2':'OD',1:'LI',2:'GH',3:'TS'}[q]
+ const col=floor((u-q-.5)*step*95/1.26+5.5),letter=word?.[floor(col/6)]
+ return !!GLYPH[letter]&&col>=0&&col<11&&col%6<5&&GLYPH[letter][row][col%6]==='1'
 }
+function seatColor(j,a,k){
+if(cos(a)<-.64)return lettered(j,a)?'#eef3f4':['#6996a5','#689bab','#75a8b2'][k%3]
+// Diamond Club: burgundy seats behind the plate, 14 m from the catcher.
+if(j<4&&cos(a)>.93)return ['#6d1c2c','#7b2434','#5f1726'][k%3]
+return j<14?['#a2adba','#abb6c2','#99a5b3'][k%3]:['#929fae','#9ba8b6','#8996a6'][k%3]
+}
+// Entrances to the stands, placed from the photographs: 12 on each infield deck, 6 on the upper and 4 on the lower outfield deck.
+// a: angle, j: first of the four rows it is cut into. Each belongs to one of the outside gates A to G.
+const GATES={A:'홈 출입문',B:'홈 출입문',C:'중앙 출입문',D:'원정 출입문',E:'원정 출입문',F:'외야 출입문',G:'외야 출입문'}
+const PORTALS=[]
+for(const [first,centre,list] of [[8,0,[10,30,40,60,70,80]],[17,0,[10,20,30,50,60,70]],[10,PI,[25,40]],[15,PI,[10,25,40]]])for(const s of [-1,1])for(const deg of list){
+ const side=centre?-s:s
+ PORTALS.push({a:atan2(sin(centre+s*deg*PI/180),cos(centre+s*deg*PI/180)),j:first,gate:centre?side<0?'F':'G':deg<15?'C':deg<35?s>0?'B':'D':s>0?'A':'E'})
+}
+const rowR=j=>72+j+(j>=14?3:0)
+const apart=(a,b)=>abs(atan2(sin(a-b),cos(a-b)))
+// The portal cut into row j at this angle. before/after widen it by rows, for the landings in front and behind.
+function portalAt(a,j,before=0,after=0){return PORTALS.find(p=>j>=p.j-before&&j<p.j+4+after&&(j>=14)===(p.j>=14)&&apart(a,p.a)<step/6)}
+// The dugouts are built in under the first three rows of the stands, behind an opening in the wall.
+const DUG={a:.57,from:-.156,to:.238,ceil:2.36,back:72.5}
+function dug(a){const d=abs(a>PI?a-tau:a)-DUG.a;return d>DUG.from&&d<DUG.to}
 // Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
 const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
 const arches=[]
-for(let n=-9;n<=9;n++){
-let z=n*10,span=Math.sqrt(101**2-z*z)
-for(let j=0;j<32;j++){
-let p=(k,h)=>{let x=span*(k/16-1);return [x,height(hypot(x,z))-h,z]}
-for(let h of [1.1,4.6])arches.push([p(j,h),p(j+1,h),.42])
-arches.push([p(j,j%2?1.1:4.6),p(j+1,j%2?4.6:1.1),.26])
-if(n<9&&j%2===0)arches.push([p(j,4.6),[p(j,4.6)[0],height(hypot(p(j,4.6)[0],z+10))-4.6,z+10],.19])
-}}
-for(let [a,b,w] of arches)beam('#e7ebee',a,b,w)
+// Roof: a wide skylight under a lattice of trusses running both ways, a ring truss around it, and radial trusses
+// from the ring down to the wall under a dark ceiling.
+const SKY=54,PALE='#c4beb3',DIM='#b3aea4'
+for(const turn of [0,1])for(let n=-5;n<=5;n++){
+ const c=n*9.6,span=Math.sqrt(SKY*SKY-c*c),m=2*Math.max(3,Math.round(span/5.5))
+ const p=(k,h)=>{const u=span*(k*2/m-1),r=hypot(u,c);return turn?[c,height(r)-h,u]:[u,height(r)-h,c]}
+ for(let k=0;k<m;k++){
+  arches.push([p(k,.9),p(k+1,.9),.3,PALE],[p(k,3.6),p(k+1,3.6),.34,PALE])
+  arches.push([p(k,k%2?.9:3.6),p(k+1,k%2?3.6:.9),.17,PALE])
+ }
+}
+for(let i=0;i<36;i++){
+ const a=i*step,p=(k,h,t=a)=>{const r=SKY+k*5.8;return [r*sin(t),height(r)-h,r*cos(t)]}
+ for(let k=0;k<8;k++){
+  arches.push([p(k,4.2),p(k+1,4.2),.48,DIM],[p(k,k%2?.9:4.2),p(k+1,k%2?4.2:.9),.26,DIM])
+  // Braces between neighbouring trusses
+  arches.push([p(k,4.2),p(k+1,1.4,a+step/2),.2,DIM],[p(k,4.2,a+step),p(k+1,1.4,a+step/2),.2,DIM])
+  if(k%2)arches.push([p(k,4.2),p(k,4.2,a+step),.22,DIM])
+ }
+}
+for(let [a,b,w,c] of arches)beam(c,a,b,w)
 
-const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#60616a',side:T.DoubleSide}),0,0,0)
-let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*2.7,height(i*2.7)-.28)),96),new T.MeshBasicMaterial({color:'#fff5da',side:T.DoubleSide}),0,0,0)
+const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#5d5e60',side:T.DoubleSide}),0,0,0)
+let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*SKY/16,height(i*SKY/16)-.28)),96),new T.MeshBasicMaterial({color:'#f7ece3',side:T.DoubleSide}),0,0,0)
 for(let i=-32;i<32;i++){
  let point=j=>{let a=j*PI/128,x=90*sin(a),z=51-90*cos(a);return [x,height(hypot(x,z))-3.1,z]}
  beam('#ffca29',point(i),point(i+1),.35)
@@ -96,21 +141,21 @@ for(let i=-32;i<32;i++){
 const hanging=[]
 for(let n=0;n<8;n++){
  let a=(n+.5)*tau/8
- for(let k=0;k<7;k++){
- let r=42-k*k*.036,h=55-k*.52
+ for(let k=0;k<5;k++){
+ let r=SKY-2-k*k*.036,h=height(SKY)-6.6-k*.52
  ring('#171923',r,h,1.45,.49,.69,a)
  hanging.push([a,r,h])
  }
 }
 for(let i=0;i<96;i++){
-let a=i*tau/96,b=(i+1)*tau/96,pt=(a,y)=>[43*sin(a),y,43*cos(a)]
-for(let y of [56,59,61])beam(steel,pt(a,y),pt(b,y),.4)
-beam(steel,pt(a,i%2?56:60),pt(b,i%2?60:56),.27)
+let a=i*tau/96,b=(i+1)*tau/96,top=height(SKY),pt=(a,y,r=SKY)=>[r*sin(a),y,r*cos(a)]
+for(let y of [top-.8,top-3.2,top-5.6])beam(PALE,pt(a,y),pt(b,y),.42)
+beam(PALE,pt(a,i%2?top-5.6:top-.8),pt(b,i%2?top-.8:top-5.6),.24)
 }
 let glow=texture(128,128,c=>{let g=c.createRadialGradient(64,64,1,64,64,64);g.addColorStop(0,'#ffffffee');g.addColorStop(.22,'#cce6ff55');g.addColorStop(1,'#aaccff00');c.fillStyle=g;c.fillRect(0,0,128,128)})
 for(let i=0;i<144;i++){
 let a=i*tau/144,next=a+tau/144,pt=(r,h,t=a)=>[r*sin(t),height(r)-h,r*cos(t)]
-for(let r=5;r<=100;r+=5){
+for(let r=60;r<=100;r+=5){
 beam(steel,pt(r,.4),pt(r,.4,next),.14)
 if(i%12===0){beam(steel,pt(r,.4),pt(r-5,.4),.25);beam(steel,pt(r,2.6),pt(r-5,2.6),.24);beam(steel,pt(r,2.6),pt(r-5,.4),.15);beam(steel,pt(r,.4),pt(r,2.6),.13)}
 }
@@ -127,20 +172,27 @@ beam('#96989b',p(a,j*9),p(b,(j+1)*9),.25)
 beam('#96989b',p(b,j*9),p(a,(j+1)*9),.25)
 }
 }
-for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
+// Plain metal wall above the stands; tall blue glazing only in the open corners behind the video boards.
+for(let k=0;k<4;k++)ring(i%4?'#4c5059':steel,100.6,26+k*1.55,4.25,1.42,.17,a)
+if(gap(a))for(let k=0;k<4;k++)ring('#54789a',100.4,4+k*3.1,4.1,2.8,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
 const lowWall=cheerSector(floor(i/4))
-if(i%4===0&&!gap(a)&&!blind(a)&&!lowWall)for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
-if(lowWall){ring('#102955',70,.6,3.1,1.2,.4,a);ring('#fac439',70,1.25,3.1,.13,.5,a)}
-else if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
+if(i%4===0&&cos(a)>0&&!gap(a)&&!lowWall&&!dug(a))for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
+if(dug(a)){ring(PAD,70,(DUG.ceil+3.5)/2,3.1,3.5-DUG.ceil,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
+else if(lowWall){ring(PAD,70,.6,3.1,1.2,.4,a);ring(PADTOP,70,1.25,3.1,.13,.5,a)}
+else if(i%4!==0||cos(a)<0||gap(a)){ring(PAD,70,1.75,3.1,3.5,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
 if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
 if(gap(a)||blind(a))continue
 let deck=tier(13,a)
 if(i%4){
-ring('#101d30',87,deck+1.49,3.83,2.94,.8,a)
-ring('#b2ced8',86.55,deck+1.49,3.54,1.55,.15,a)
-ring(light,86.3,deck+2.43,3.78,.1,.38,a)
+ring('#101d30',87,deck+1.2,3.83,2.36,.8,a)
+// Sixteen sky boxes behind the plate; elsewhere the concourse stays dark under the deck.
+if(min(i,144-i)<=10){
+ ring('#33445a',86.55,deck+1.42,3.3,1.5,.15,a);ring('#d8d4ca',86.45,deck+.72,3.4,.1,.12,a)
+ ring(light,86.3,deck+2.24,3.4,.07,.3,a);for(const d of [-.019,0,.019])ring('#aeb4bb',86.42,deck+1.42,.07,1.5,.14,a+d)
+}else ring('#39414f',86.5,deck+1.55,3.6,.08,.12,a)
+ring('#b9b4aa',86.5,deck+2.78,3.86,.86,1.1,a)
 for(let j of [6,19]){
 let d=j===6?78.55:94.55
 ring('#e6e8eb',d,tier(j,a)+.21,d*.044,.55,.14,a)
@@ -161,12 +213,19 @@ if(j<3&&cheerSector(i))continue
 let r=72+j,y=tier(j,a+step/2)
 if(j>=14)r+=3
 for(let k=0;k<6;k++){
-let t=a+(k+.5)*step/6
-ring(j%2?'#595964':'#646473',r,y/2-.06,r*step/6+.04,y+.12,1.07,t)
+let t=a+(k+.5)*step/6,p=portalAt(t,j)
+if(p){
+ // Only the stairs beside the entrance remain of this part of the row.
+ const w=r*step/6-1.74,at=p.a+(sin(t-p.a)>0?1:-1)*(1.74+w/2)/r
+ ring(cos(a)>0?'#c9952f':'#8f8c88',r,y/2-.06,w,y+.12,1.07,at)
+}else if(j<3&&dug(t))ring(j%2?'#595964':'#646473',r,(DUG.ceil+.25+y)/2,r*step/6+.04,y-DUG.ceil-.25,1.07,t)
+else ring(j%2?'#595964':'#646473',r,y/2-.06,r*step/6+.04,y+.12,1.07,t)
 }
-ring('#aba7a3',r,y+.02,1.62,.045,1,a)
-ring('#ff773c',r-.405,y+.05,1.62,.02,.095,a)
-if(j<14&&cos(a)>.05){
+const cut=portalAt(a,j)
+// On the upper infield deck the stairs that lead to an entrance are painted yellow.
+const yellow=j>=14&&cos(a)>0&&PORTALS.some(p=>p.j>=14&&apart(p.a,a)<.01)
+if(!cut){ring(yellow?'#dba52c':'#aba7a3',r,y+.02,1.62,.045,1,a);if(yellow)ring('#d39d28',r-.56,y-.27,1.62,.62,.05,a);else ring('#ff773c',r-.405,y+.05,1.62,.02,.095,a)}
+if(j<14&&cos(a)>.05&&!portalAt(a,j,1)){
  for(let side of [-1,1]){
  let t=a+side*.014
  ring('#929ca6',r,y+.46,.045,.9,.045,t)
@@ -179,12 +238,23 @@ if(j<14&&cos(a)>.05){
 let n=floor((r*step-2)/.63)
 for(let k=0;k<n;k++){
 let t=a+step/2+(k-(n-1)/2)*.63/r,col=seatColor(j,t,k+i)
+if(portalAt(t,j,1,cos(t)>0?1:0))continue
 if(j<3&&cos(a)>-.5)ring('#48515d',r-.34,y+.71,.63,.065,.28,t)
 ring(col,r+.2,y+.54,.55,.6,.11,t);ring(col,r,y+.28,.55,.12,.46,t);ring(dark,r,y+.12,.35,.23,.25,t)
 }
 }
 let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
 for(let j=0;j<6;j++)ring(stone,85.8+j*.5,tier(13,a)+.25*j,2.5,1+j*.5,.54,a)
+}
+const gateSigns={}
+for(const g in GATES)gateSigns[g]=texture(512,112,c=>{c.fillStyle='#0f7a55';c.fillRect(0,0,512,112);c.textBaseline='middle';c.fillStyle='#ffe14d';c.font='900 92px Arial';c.fillText(g,24,60);c.fillStyle='white';c.font='bold 62px sans-serif';c.fillText(GATES[g],112,60,384)})
+for(const {a,j,gate} of PORTALS){
+ const floorY=tier(j-1,a),back=rowR(j+3)+.5,top=tier(j+3,a)+climb(a)+.5
+ ring('#8f8c88',rowR(j)+1.5,floorY/2,3.7,floorY,4.06,a)
+ for(const s of [-1,1])for(let k=0;k<4;k++){const r=rowR(j+k),h=tier(j+k,a)+.8-floorY;ring(cos(a)>0?'#bd8a2b':'#d9d9d4',r,floorY+h/2,.24,h,1.04,a+s*1.62/r)}
+ ring('#d9d9d4',back-.1,(floorY+top)/2,3.5,top-floorY,.24,a)
+ ring('#12151d',back-.25,floorY+1.08,2.2,2.16,.08,a);ring(light,back-.3,floorY+2.08,1.9,.06,.08,a)
+ panel(gateSigns[gate],back-.32,floorY+2.48,a,2,.44)
 }
 // Cheering platforms: the grey deck in front of the cheering blocks, with a LED fascia and speakers.
 const stageBoards=[sign('GodLights  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
@@ -292,58 +362,48 @@ panel(brand,96,30.2,a,25,2)
 }
 mountBoard(counts,0,85.94,15.6,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
-// Left outfield screen (seen from home), modelled on the real main video board: line-up, batter card, count, hit data, diamond and line score.
+// Twin video boards, 28.3 m x 12 m each, one on either side of centre: line-up, batter card, count, hit data, diamond, line score.
 const LINEUP=[['LF','강태양',.298],['CF','한바다',.308],['3B','오세찬',.355],['DH','유나래',.292],['RF','서지후',.275],['2B','문건우',.298],['1B','백도현',.284],['C','노승우',.307],['SS','홍가람',.308]]
-const bigScreen=live(1360,840,(c,b)=>{
+const bigScreen=live(1698,720,(c,b)=>{
  const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},text=(t,x,y,size,col='white',align='left',weight='bold',w)=>{c.fillStyle=col;c.textAlign=align;c.font=weight+' '+size+'px Arial, sans-serif';c.fillText(t,x,y,w)}
- box(0,0,1360,840,'#15151d');box(0,0,1360,70,'#0d0d12')
- text('GOCHEOK',24,30,24,'#fff','left','900');text('SKY DOME',24,58,24,'#fff','left','900')
- text('GodLights',700,52,44,'#ff6f95','center','italic 900')
- text(b.clock||'--:--',1336,50,40,'#fff','right')
+ box(0,0,1698,720,'#15151d');box(0,0,1698,58,'#0d0d12')
+ text('GOCHEOK SKY DOME',24,41,30,'#fff','left','900')
+ text('GodLights',849,45,44,'#ff6f95','center','italic 900')
+ text(b.clock||'--:--',1674,44,40,'#fff','right')
  // line-up
- box(20,90,360,40,'#c4224f');text('GodLights 타순',200,120,26,'#fff','center')
- LINEUP.forEach(([pos,name,avg],i)=>{const y=134+i*46;box(20,y,360,42,i?'#262631':'#c4224f');text(i+1,36,y+31,26,'#fff','center');text(pos,84,y+31,24,'#ffb7ca','center');text(name,130,y+31,26,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),366,y+31,26,'#fff','right')})
- box(20,552,360,36,'#8b1a3b');text('오늘의 기록',200,580,24,'#fff','center')
+ LINEUP.forEach(([pos,name,avg],i)=>{const y=70+i*51;box(20,y,440,47,i?'#262631':'#c4224f');text(i+1,44,y+35,30,'#fff','center');text(pos,104,y+34,26,'#ffb7ca','center');text(name,150,y+35,31,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),446,y+35,31,'#fff','right')})
  // batter card
- const g=c.createLinearGradient(400,90,760,520);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');box(400,90,360,430,'#000');c.fillStyle=g;c.fillRect(400,90,360,430)
- c.fillStyle='#ffffff30';c.beginPath();c.arc(580,290,70,0,tau);c.fill();c.beginPath();c.ellipse(580,470,130,110,0,PI,tau);c.fill()
- text('No. '+(b.who?.num??'-'),416,128,32,'#fff');text(b.who?.name||'플레이어',416,172,48,'#fff','left','900',330)
- box(400,520,360,34,'#0d0d12');text('타자',580,545,22,'#ffb7ca','center')
+ const g=c.createLinearGradient(480,70,960,530);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');c.fillStyle=g;c.fillRect(480,70,480,455)
+ c.save();c.beginPath();c.rect(480,70,480,455);c.clip();c.fillStyle='#ffffff30';c.beginPath();c.arc(720,310,78,0,tau);c.fill();c.beginPath();c.ellipse(720,525,150,120,0,PI,tau);c.fill();c.restore()
+ text('No. '+(b.who?.num??'-'),502,118,38,'#fff');text(b.who?.name||'플레이어',502,180,58,'#fff','left','900',430)
  // count
  const cnt=b.count||[0,0],outs=b.m?b.m.outs:0
- const row=[['B',cnt[0],'#9be15d'],['S',cnt[1],'#ffd34d'],['O',outs,'#ff5a5a']]
- row.forEach(([l,n,col],i)=>{const y=90+i*108;box(780,y,200,98,'#262631');text(l,810,y+66,48,'#fff','center');text(n,900,y+74,76,col,'center','900')})
+ ;[['B',cnt[0],'#9be15d',3],['S',cnt[1],'#ffd34d',2],['O',outs,'#ff5a5a',2]].forEach(([l,n,col,max],i)=>{const y=70+i*98
+  box(980,y,300,90,'#262631');text(l,1020,y+64,54,'#fff','center')
+  for(let k=0;k<max;k++){c.fillStyle=k<n?col:'#474753';c.beginPath();c.arc(1090+k*68,y+45,25,0,tau);c.fill()}})
  // hit data
- box(780,420,200,134,'#262631');text('타구속도',880,452,22,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',880,492,38,'#fff','center');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',880,534,24,'#fff','center')
+ box(980,364,300,161,'#262631');text('타구속도  km/h',1130,398,26,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',1130,456,58,'#fff','center','900');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',1130,506,32,'#fff','center')
  // diamond
- box(1000,90,340,464,'#1d1d27')
- const cx=1170,cy=360,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
- c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.stroke()
- for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],14,0,tau);c.fill()}
- c.fillStyle='#fff';c.fillRect(cx-12,cy+d-12,24,24)
- for(const [l,x,y] of [['CF',cx,130],['LF',1050,190],['RF',1290,190],['SS',1105,250],['2B',1235,250],['3B',1050,380],['1B',1295,380],['P',cx,372],['C',cx,cy+d+50]])text(l,x,y,24,'#bbbec9','center')
- text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),1170,530,26,'#fff','center')
- if(b.hr)homerPanel(c,20,90,1320,500,b.hr)
+ box(1300,70,378,455,'#1c5a31')
+ const cx=1489,cy=292,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
+ c.strokeStyle='#fff';c.lineWidth=6;c.fillStyle='#b9683f';c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.fill();c.stroke()
+ for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],19,0,tau);c.fill()}
+ c.fillStyle='#fff';c.fillRect(cx-13,cy+d-13,26,26)
+ text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),cx,494,38,'#fff','center','bold',350)
  // line score
- box(20,610,1320,40,'#262631')
+ box(20,540,1658,40,'#262631')
  const L=b.m?.line||[]
- const cols=[...Array(9).keys()],x0=360,cw=82
- text('TEAM',36,640,24,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,640,24,'#ffb7ca','center'));text('R',x0+9*cw+50,640,24,'#ffb7ca','center')
- ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=654+i*50;box(20,y,1320,46,i?'#c4224f':'#262631');text(nm,36,y+34,28,'#fff')
-  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+34,28,'#fff','center')})
-  text(b.m?b.m.runs[t]:'0',x0+9*cw+50,y+34,32,'#ffd34d','center')})
- // ad band
- box(0,770,1360,70,'#5fc3dc');text('GodLights  ·  GOCHEOK SKY DOME',680,822,40,'#10294d','center','900')
+ const cols=[...Array(9).keys()],x0=440,cw=118
+ text('TEAM',44,571,30,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,571,30,'#ffb7ca','center'));text('R',x0+9*cw+84,571,30,'#ffb7ca','center')
+ ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=584+i*64;box(20,y,1658,60,i?'#c4224f':'#262631');text(nm,44,y+44,40,'#fff')
+  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+44,40,'#fff','center')})
+  text(b.m?b.m.runs[t]:'0',x0+9*cw+84,y+46,46,'#ffd34d','center')})
+ if(b.hr)homerPanel(c,0,58,1698,482,b.hr)
 })
-let wing=live(960,580,(c,b)=>{
-let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
-c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
-c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)
-if(b.hr)homerPanel(c,0,68,960,384,b.hr)})
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.17*s
-mountBoard(s<0?bigScreen:wing,a,84,18,34,21,1)
+mountBoard(bigScreen,a,84,17,28.3,12,1)
 for(let j=0;j<3;j++){
 let t=s*(1.66+j*.06)
 ring(j%2?wine:'#e6e6df',87,21,4.8,17,.35,t)
@@ -358,7 +418,7 @@ for(let j=0;j<4;j++){beam('#95999b',p(t,j*10),p(u,j*10+10),.26);beam('#95999b',p
 
 
 // Dugouts follow the reference photos: navy ceiling with down lights, wooden benches in steps, a red and white sponsor wall,
-// wooden barrier boxes at the front and a small turf lane with a net at one end.
+// a navy rail at the front and a small turf lane with a net at one end.
 const dugoutWall=texture(1920,192,c=>{
  for(let i=0;i<30;i++)for(let j=0;j<3;j++){
   const red=(i+j)%2===0
@@ -368,35 +428,32 @@ const dugoutWall=texture(1920,192,c=>{
 })
 for(let s of [-1,1]){
 const a=s*.57
-ring('#16233f',65,2.8,22,.44,5,a);ring('#d8452f',62.55,2.8,22,.46,.08,a);ring('#f1efe9',62.5,2.95,22,.1,.08,a)
-for(let k=-4;k<=4;k++)for(let m of [64.1,66])ring('#fff3cf',m,2.56,.34,.03,.34,a+k*.045)
-ring(dark,67,1.3,22,2.6,.32,a)
-ring('#7d8087',65,.03,22,.06,5,a)
-for(let k=-10;k<=10;k++)for(let m of [63.3,64.9,66.5])if((k+(m>64?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,a+k*.0135)
-ring('#14264a',66.72,.55,21,1.1,.08,a)
-panel(dugoutWall,66.7,1.75,a,21,1.7,true)
+const at=d=>a+s*d,H=DUG.ceil,mid=at((DUG.from+DUG.to)/2),wide=(DUG.to-DUG.from)*72.5+.8
+ring('#16233f',72.55,H+.14,wide,.28,5,mid);ring('#7d8087',72.4,.03,wide,.06,4.9,mid);ring(dark,74.85,H/2,wide,H,.3,mid)
+for(const d of [DUG.from,DUG.to])ring('#14264a',72.4,H/2,.3,H,5,at(d))
+for(let k=-4;k<=4;k++)for(let m of [71.6,73.5])ring('#fff3cf',m,H-.02,.34,.03,.34,at(k*.04))
+for(let k=-10;k<=10;k++)for(let m of [70.8,72.4,74])if((k+(m>71.6?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,at(k*.0121))
+ring('#14264a',74.6,.55,21,1.1,.08,a)
+panel(dugoutWall,74.4,1.45,a,21,1.7,true)
 // stepped wooden benches
 for(let k=0;k<3;k++){
- const top=.5+k*.42,r=65.4+k*.55
- ring('#c8764f',r,top/2,20.6,top,.55,a);ring('#d98d62',r,top+.01,20.6,.03,.55,a);ring('#a85e3c',r-.27,top/2,20.6,top,.03,a)
+ const top=.45+k*.38,r=73.3+k*.5
+ ring('#c8764f',r,top/2,19.6,top,.5,a);ring('#d98d62',r,top+.01,19.6,.03,.5,a);ring('#a85e3c',r-.25,top/2,19.6,top,.03,a)
 }
-// bat rack on the wall
-ring('#a8743f',66.55,1.25,2.2,1.6,.3,a+s*.14)
-for(let k=0;k<4;k++)ring('#2b2018',66.38,.8+k*.34,2,.06,.05,a+s*.14)
-// cooler
-ring('#c4202f',64.9,.5,.8,1,.8,a-s*.1)
-// high-back benches at the dugout ends, roof posts and the front navy rail with net
-for(let k=-2;k<=2;k++)ring('#26324d',64,1.45,.1,2.65,.1,a+k*.054)
-for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c8764f',64.45,.9,.5,1.8,.14,q)}
-ring('#14264a',62.4,1.05,20.4,.2,.14,a)
-for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
-for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
-ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.25,2.8,a,15,.48,true)
-// turf lane with a net at the end of the dugout
-const t=a+s*.215
-ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
-for(let y of [.5,1,1.5,2,2.5])ring('#10151f',63,y,3.4,.05,.05,t)
-for(let m of [63,66.2])ring('#10151f',m,1.4,.08,2.8,.08,t+s*.03)
+// bat rack, cooler and a high-back bench at the far end
+ring('#a8743f',74.24,1.2,2.2,1.6,.3,at(.126))
+for(let k=0;k<4;k++)ring('#2b2018',74.07,.75+k*.34,2,.06,.05,at(.126))
+ring('#c4202f',72.4,.5,.8,1,.8,at(-.128))
+ring('#c8764f',72.2,.5,.5,1,2.6,at(.148));ring('#c8764f',71.95,.9,.5,1.8,.14,at(.148))
+// navy rail with a net in the opening; the way in is at the end nearer the plate
+for(let k=-2;k<=2;k++)ring('#26324d',70.1,H/2,.12,H,.12,at(.0175+k*.066))
+ring('#14264a',69.9,1.05,18.4,.18,.14,at(.0175))
+for(let k=-5;k<=5;k++)ring('#14264a',69.9,.52,.16,1.05,.16,at(.0175+k*.0262))
+for(let y of [.3,.6,.9])ring('#10151f',69.95,y,18.4,.03,.03,at(.0175))
+ring(light,70.35,H-.05,17,.045,.12,a);panel(ribbon,69.72,2.92,a,15,.62,true)
+// turf lane behind a net at the far end
+ring('#2f7d3a',72.2,.07,4.6,.12,4,at(.194))
+for(let y of [.5,1,1.5,2])ring('#10151f',70.1,y,5,.05,.05,at(.196))
 }
 // Wine coloured slab beside each stand (kept as before; no pitching track)
 for(let s of [-1,1]){
@@ -567,28 +624,61 @@ let x=0,z=55,y=0,v=0,yaw=0,pitch=-.08,third=false,sit=false,state='menu',keys={}
 function terrain(x,z,check=true){
 let a=atan2(x,z),r=hypot(x,z)-offset(a),side=abs(a-round(a/step)*step)*r
 if((gap(a)||blind(a))&&r>69.45)return null
-if(r>100.48||abs(r-70)<.54&&side>1.14)return null
+// Two levels here: the dugout for someone at field height, the front rows of the stand for anyone above it.
+if(r>69.4&&r<74.6&&dug(a)){
+ if(y<2){const d=abs(a)-DUG.a;return r>DUG.back||d>.222||d<-.142||r<70.3&&d>-.115?null:0}
+ if(r<71.5)return null
+}
+if(r>100.48||abs(r-70)<.54&&(side>1.14||cos(a)<0))return null
 if(r<69.5){
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
-if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
 if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return STAGE_Y
 if(r>=85.5&&r<88.5){if(side>1.15&&r>86.13)return null;return tier(13,a)+(side>1.15?0:.5+floor((r-85.5)*2)*.5)}
 
 let f=r-71.5-(r>=88.5?3:0)
+const p=portalAt(a,floor(f),1,cos(a)>0?1:0)
+if(p){
+ const w=apart(a,p.a)*r,d=f-p.j
+ if(d<0||d>=4)return tier(floor(f),a)
+ if(check&&(abs(w-1.62)<.26||w<1.62&&d>3.6))return null
+ return tier(w<1.62?p.j-1:floor(f),a)
+}
 if(check&&side>.79&&abs(f%1-.64)<.31)return null
 return tier(floor(f),a)}
 function move(u,w){if(room&&radiusAt(x+u,z+w)>69.25)return;let h=terrain(x+u,z+w);if(h!==null&&h<=y+.74){x+=u;z+=w}}
+// Stand in an entrance, looking at the field.
+function standAt({a,j}){
+ clearSports();tour=-1;const r=rowR(j)+.6+offset(a)
+ x=r*sin(a);z=r*cos(a);v=0;third=sit=false;y=terrain(x,z,false);yaw=atan2(x,z-18);pitch=-.12
+}
+function atDoor(){
+ if(room||sit||slide)return null
+ const a=atan2(x,z),r=hypot(x,z)-offset(a),f=r-71.5-(r>=88.5?3:0),p=r>71.5&&portalAt(a,floor(f))
+ return p&&apart(a,p.a)*r<1.2&&f-p.j>2.9?p:null
+}
+function gateMenu(from){
+ if(from){standAt(from);mode('play')}
+ popup('출입문','<p class="note">나갈 출입문을 고르면 그쪽 관중석 입구로 들어갑니다.</p><div id="choices"></div>')
+ const where={A:'1루 바깥쪽',B:'1루 안쪽',C:'포수 뒤',D:'3루 안쪽',E:'3루 바깥쪽',F:'외야 왼쪽',G:'외야 오른쪽'}
+ for(const g in GATES)for(const upper of [false,true]){
+  const p=PORTALS.find(p=>p.gate===g&&p.j>=14===upper)
+  if(p)button($('#choices'),g+' '+GATES[g]+'<small>'+where[g]+(upper?' · 위층':' · 아래층')+'</small>',()=>{standAt(p);mode('play')})
+ }
+ button(article,from?'계속 둘러보기':'돌아가기',close,true)
+}
 function action(){
 if(room)return
 tour=-1
 if(sit){sit=false;let a=atan2(x,z),r=hypot(x,z)-.38;x=sin(a)*r;z=cos(a)*r;return}
 let a=atan2(x,z),r=hypot(x,z)-offset(a)
+if(y<2&&r<74.6&&dug(a))return
 if(r<71.5||r>=85.5&&r<88.5||r>100.49)return
+if(portalAt(a,floor(r-71.5-(r>=88.5?3:0)),1,1))return
 if(abs(a-round(a/step)*step)*r<1.4)a=round(a/step)*step+1.52/r
 r=min(100,round(r))+offset(a);x=r*sin(a);z=r*cos(a);yaw=a;pitch=-.26;third=false;sit=true;y=terrain(x,z,false);v=0}
-const ball=mesh(new T.SphereGeometry(.105,20,14),new T.MeshBasicMaterial({color:0xfff9dc}),0,0,0)
+const ball=mesh(new T.SphereGeometry(BALL,20,14),new T.MeshBasicMaterial({color:0xfff9dc}),0,0,0)
 for(let a of [-.48,.48]){
  let seam=mesh(new T.TorusGeometry(.094,.005,5,32),'#bd1740',a*.104,0,0,ball)
  seam.rotation.y=PI/2
@@ -681,7 +771,7 @@ function toggleLoft(){
 }
 $('#loft').onclick=toggleLoft
 function ruleGuide(){
- popup('경기 규칙','<p>경기와 주루는 항상 1인칭입니다. 직접 달릴 때는 시선을 따라 이동 방향이 바뀝니다. 관중석·복도·관람 투어에서만 V로 시점을 전환할 수 있습니다.</p><p>베이스에 멈춰 3초가 지나면 주루가 종료됩니다. R로 계속 진루하거나 X로 직접 종료하세요. 홈런은 홈까지 돌아야 합니다.</p><p>베이스 판정은 일반 90cm, 슬라이딩 1.2m입니다. 싱글 수비에서 태그를 피하려고 주로를 3피트 이상 벗어나거나 1루 송구를 방해하면 아웃입니다.</p><p>파울선 위는 페어입니다. 파울 뜬공도 떨어지기 전에 잡으면 아웃입니다. H 또는 타석의 타구 버튼으로 기본, 높은 타구, 번트를 고르세요.</p><p>가상 고척돔에서는 홈에서 90m 지점의 노란 경계 너머 페어 천장을 맞히면 홈런입니다. 안쪽에서 철골에 끼면 인정 2루타, 튕겨 나오면 인플레이입니다. 파울 지역 천장에 맞은 공은 포구하지 못하면 파울입니다.</p><p>가상 구장에 맞춰 단순화한 연습 규칙입니다.</p>')
+ popup('경기 규칙','<p>경기와 주루는 항상 1인칭입니다. 직접 달릴 때는 시선을 따라 이동 방향이 바뀝니다. 관중석·복도·관람 투어에서만 V로 시점을 전환할 수 있습니다.</p><p>베이스에 멈춰 3초가 지나면 주루가 종료됩니다. R로 계속 진루하거나 X로 직접 종료하세요. 홈런은 홈까지 돌아야 합니다.</p><p>스트라이크 존에 공이 조금이라도 걸치면 스트라이크입니다. 베이스 판정은 일반 90cm, 슬라이딩 1.2m입니다. 싱글 수비에서 태그를 피하려고 주로를 3피트 이상 벗어나거나 1루 송구를 방해하면 아웃입니다.</p><p>파울선 위는 페어입니다. 파울 뜬공도 떨어지기 전에 잡으면 아웃입니다. H 또는 타석의 타구 버튼으로 기본, 높은 타구, 번트를 고르세요.</p><p>가상 고척돔에서는 홈에서 90m 지점의 노란 경계 너머 페어 천장을 맞히면 홈런입니다. 안쪽에서 철골에 끼면 인정 2루타, 튕겨 나오면 인플레이입니다. 파울 지역 천장에 맞은 공은 포구하지 못하면 파울입니다.</p><p>가상 구장에 맞춰 단순화한 연습 규칙입니다.</p>')
  button(article,'닫기',close,true)
 }
 
@@ -1717,6 +1807,8 @@ function feed(kind,course=[0,1.08,0,1,1],durationBeforeRelease=1){
  vel.set(kind==='pitch'?delivery[0]/duration:0,((kind==='pitch'?delivery[1]:1.08)-bp.y)/duration+4.905*duration,((kind==='pitch'?50.8:z-.65)-bp.z)/duration)
  bounced=false
 }
+// Seconds between the last frame and now: a press is timed from the moment it happens.
+function sinceFrame(){return max(0,min(.12,(performance.now()-last)/1000))}
 function strike(){
  if(solo)return soloAct()
  if(!room&&!challenge&&item!=='bat')return tell('B · 배트 장착')
@@ -1725,7 +1817,7 @@ function strike(){
  if(!inBox())return tell('홈 옆 흰색 타석 안으로 이동하세요')
  if(room&&flight!=='pitch')return tell('상대 투구를 기다리세요')
  if(flight==='held'){feed('pitch');prepareDefense();return}
- if(!swing&&!wait){offered=true;swing=.38;reach=0}
+ if(!swing&&!wait){offered=true;swing=.38+sinceFrame();reach=0}
 }
 function glove(){
  if(solo)return soloAct('catch')
@@ -1911,7 +2003,7 @@ function followCamera(dt,lean){
  for(let j=1;j<=32;j++){
   let t=j/32,X=x+arm.x*t,Z=z+arm.z*t,Y=cam.position.y+arm.y*t
   let h=terrain(X,Z,false),a=atan2(X,Z),r=hypot(X,Z)-offset(a)
-  let roof=abs(abs(a)-.57)*r<11.7&&r>62.3&&r<67.7&&Y>2.35&&Y<3.28
+  let roof=y<2&&r>69.6&&dug(a)&&Y>DUG.ceil-.1
   let seat=r>71.5&&terrain(X,Z)==null&&Y<h+1.04
   if(h===null||Y<h+.27||roof||seat){limit=max(0,(j-2)/32);break}
  }
@@ -2139,6 +2231,7 @@ if(slide){
 const stepX=(u*cos(yaw)-w*sin(yaw))*speed,stepZ=(-w*cos(yaw)-u*sin(yaw))*speed
 skateStep(dt,stepX,stepZ,!!n)
 if(!sit){for(let i=0;i<3;i++){move((u*cos(yaw)-w*sin(yaw))*speed/3,0);move(0,(-w*cos(yaw)-u*sin(yaw))*speed/3);let ground=terrain(x,z,false);if(ground!=null)y=max(y,ground)}v-=16*dt;y+=v*dt;let base=terrain(x,z,false)??0;if(y<=base){y=base;v=0}}
+{const p=state==='play'&&modal.hidden&&atDoor();if(p){gateMenu(p);return}}
 if(skate){skate.x=x;skate.z=z}
 let lean=drill?min(1,drill.dash*7,(.62-drill.dash)*7):min(1,slide*7,(.82-slide)*7)
 syncView()
@@ -2164,7 +2257,7 @@ hudText($('#status'),statusLine)
 followCamera(dt,lean)
 let r=hypot(x,z)-offset(atan2(x,z))
 $('#compare').hidden=tour<0
-hudText($('#zone'),drill?names[drill.i-1]+' 주자':tour>=0?spots[tour][0]:sit?'좌석 체험':r<69.5?'그라운드':r<71.5||r>=85.5&&r<88.5?'관중 복도':r<78.5?'1층 관중석':r<85.5?'2층 관중석':r<94.5?'3층 관중석':'4층 관중석')
+hudText($('#zone'),drill?names[drill.i-1]+' 주자':tour>=0?spots[tour][0]:sit?'좌석 체험':r<69.5?'그라운드':y<2&&r<74.6&&dug(atan2(x,z))?'더그아웃':portalAt(atan2(x,z),floor(r-71.5-(r>=88.5?3:0)))?'출입구':r<71.5||r>=85.5&&r<88.5?'관중 복도':r<78.5?'1층 관중석':r<85.5?'2층 관중석':r<94.5?'3층 관중석':'4층 관중석')
 hudText($('#view'),third?'1인칭 전환':'3인칭 전환')
 hudText($('#act'),sit?'일어나기':'착석')
 $('#hint').hidden=tour>=0||fieldOK()
@@ -2190,7 +2283,7 @@ function visit(i){
  i=(i+spots.length)%spots.length
  let [,a,r,target]=spots[i],R=r+offset(a)
  x=R*sin(a);z=R*cos(a);v=0;third=sit=false
- if(r>70)action()
+ if(r>70){y=9;action()}
  else y=terrain(x,z,false)
  tour=i
  yaw=atan2(x,z-target);pitch=-atan2(y+(sit?1.16:1),hypot(x,z-target))
@@ -2207,8 +2300,9 @@ $('#allSeats').onclick=away
 function seats(){
 popup('좌석 체험')
 button(article,'3루 원정석 투어  ·  8개 시점',away,true)
-for(let [name,a,r] of [['포수 뒤 · 테이블석',.036,74],['1루 · 응원석',1.14,81],['3루 · 응원석',-1.14,81],['1루 상단 · 전경',.96,97],['3루 상단 · 전경',-.96,97],['내야 · 3층',.44,91],['내야 · 4층',-.26,98],['중앙 상단 · 홈 정면',.017,100],['외야 · 우중간',2.52,80]]){
-button(article,name,()=>{x=(r+offset(a))*sin(a);z=(r+offset(a))*cos(a);v=0;sit=false;action();yaw=atan2(x,z-18);pitch=-atan2(y+1,hypot(x,z-18));if(r===97){yaw=atan2(x,z-16);pitch=-.255}if(r===100){x=0;z=r+offset(0);yaw=0;pitch=-.264};mode('play')})}
+button(article,'출입문으로 입장  ·  A~G',()=>gateMenu())
+for(let [name,a,r] of [['포수 뒤 · 다이아몬드클럽',.036,74],['1루 · 응원석',1.14,81],['3루 · 응원석',-1.14,81],['1루 상단 · 전경',.96,97],['3루 상단 · 전경',-.96,97],['내야 · 3층',.44,91],['내야 · 4층',-.26,98],['중앙 상단 · 홈 정면',.017,100],['외야 · 우중간',2.52,80]]){
+button(article,name,()=>{x=(r+offset(a))*sin(a);z=(r+offset(a))*cos(a);v=0;sit=false;y=9;action();yaw=atan2(x,z-18);pitch=-atan2(y+1,hypot(x,z-18));if(r===97){yaw=atan2(x,z-16);pitch=-.255}if(r===100){x=0;z=r+offset(0);yaw=0;pitch=-.264};mode('play')})}
 button(article,'돌아가기',close)
 }
 function button(parent,t,fn,main=false){let b=document.createElement('button');b.innerHTML=t;b.onclick=fn;if(main)b.className='primary';parent.append(b)}
@@ -3028,7 +3122,7 @@ function trainingKey(k){
  }
  if(c.bat){
   if(k==='KeyB'&&c.stage==='live'&&!wait&&c.swing===null){
-   swing=.38;c.swing=round(1000*(c.t+.15-c.duration))
+   swing=.38;c.swing=round(1000*(c.t+sinceFrame()+.15-c.duration))
   }
  }else if(k==='KeyG'&&c.stage==='live'&&!wait&&!reach)reach=.46
  else if(c.stage==='caught'&&(k==='KeyF'||/^Digit[1-4]$/.test(k))){
@@ -3283,6 +3377,10 @@ function loop(t){requestAnimationFrame(loop);refreshBoards(t)
  if(beatStart!==null&&taps.length&&performance.now()-taps[taps.length-1]>1800)selectAim(choice)
  if(t>bannerUntil)$('#callout').hidden=true
  if(t-last<(mobile||cfg.eco?32:15))return
+// The opponent and the rules run on real time. On a slow device a frame is worked through in several steps, so the
+// player's running and the ball keep up instead of falling into slow motion.
+let behind=room&&state==='play'&&room.rev>=0?min(.5,(t-last)/1000)-.05:0
+while(behind>0){const part=min(.05,behind);behind-=part;time+=part;update(part)}
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
@@ -3294,7 +3392,8 @@ if(t-mark>700){
   if(slowFrames>=3||slowFrames<=-8){
    const ceiling=min(1.6,devicePixelRatio,[.7,1,1.6][cfg.q])
    let next=slowFrames>0?max(.65,min(qualityCap,ceiling)-.15):qualityCap<ceiling?min(ceiling,qualityCap+.1):qualityCap
-   if(next!==qualityCap){qualityCap=next;resize()}
+   // Resizing clears the picture, so draw it again before this frame is shown.
+   if(next!==qualityCap){qualityCap=next;resize();renderer.render(scene,cam)}
    slowFrames=0
   }
  }
@@ -3319,15 +3418,15 @@ function line(col,width,...pts){c.strokeStyle=col;c.lineWidth=width;c.beginPath(
 function point(a,r,y){return [sin(a)*r,y,cos(a)*r]}
 const circle=(r,y)=>Array.from({length:145},(_,i)=>point(i*tau/144,r,y))
 let g=c.createLinearGradient(0,0,0,H*.58);g.addColorStop(0,'#343944');g.addColorStop(1,'#73767a');c.fillStyle=g;c.fillRect(0,0,W,H)
-poly('#fff3d7',...circle(43,61));for(let r=5;r<=105;r+=4)line('#303442',1.6,...circle(r,height(r)))
-for(let [a,b,w] of arches)line('#abb1b9',max(1,w*F/max(48,project(...a)[2])),a,b)
+poly('#f7ece3',...circle(SKY,height(SKY)));for(let r=SKY;r<=105;r+=4)line('#303442',1.6,...circle(r,height(r)))
+for(let [a,b,w,col] of arches)line(col,max(1,w*F/max(48,project(...a)[2])),a,b)
 for(let [a,r,h] of hanging)poly('#151823',point(a-.017,r,h),point(a+.017,r,h),point(a+.017,r,h-.5),point(a-.017,r,h-.5))
 function outline(r){return Array.from({length:181},(_,i)=>{let a=i*tau/180;return point(a,r+offset(a),0)})}
-poly('#9b3042',...outline(73));poly('#4f8b43',...outline(66))
+poly(TRACK,...outline(73));poly(TURF,...Array.from({length:91},(_,i)=>{let a=1.83+i*(tau-3.66)/90;return point(a,68.3+offset(a),0)}),[-26,0,37.4],[-16,0,48.6],[-8,0,56.7],[0,0,58.8],[8,0,56.7],[16,0,48.6],[26,0,37.4])
 c.save();c.clip()
 for(let j=-72;j<72;j+=8)poly('#5b974a',[j,0,75],[j+4,0,75],[j+4,0,-75],[j,0,-75])
 c.restore()
-poly('#bd7146',[-2,0,53],[-22,0,33],...Array.from({length:33},(_,i)=>[27*sin(i*.088-1.408),0,32.6-27*cos(i*.088-1.408)]),[22,0,33],[2,0,53])
+poly(CLAY,[0,0,53.2],[-26.4,0,26.8],...Array.from({length:33},(_,i)=>[27*sin(i*.088-1.408),0,32.6-27*cos(i*.088-1.408)]),[26.4,0,26.8],[0,0,53.2])
 poly('#48874c',[0,0,48],[16.5,0,31.6],[0,0,15],[-16.5,0,31.6])
 for(let s of [-1,1])line('white',2,[0,0,51],[s*70,0,-19])
 for(let [x,z,r] of [[0,32.6,2.8],[0,51,3],[19.4,31.6,1],[-19.4,31.6,1],[0,12.2,1]]){poly('#c27b50',...circle(r,0).map(([u,h,v])=>[u,0,z+v]).map(([u,h,v])=>[x+u,h,v]));poly('white',[x-.35,0,z],[x,0,z+.35],[x+.35,0,z],[x,0,z-.35])}
@@ -3348,18 +3447,22 @@ if(blind(t)&&j<14)continue
 let r=72+j+(j>=14?3:0),h=tier(j,t)
 strip(a,b,r+.55,h,r-.55,h-.4,'#8a8790')
 strip(a+.012,b-.012,r,h-.2,r,h+.73,seatColor(j,t,i+j))
-strip(a-.009,a+.009,r-.55,h-.55,r+.55,h,'#a09c97');strip(a-.009,a+.009,r-.49,h-.48,r-.39,h-.44,'#ff773c');line('#233140',1,point(a+.012,r+offset(a),h+.68),point(b-.012,r+offset(b),h+.68))
+strip(a-.009,a+.009,r-.55,h-.55,r+.55,h,'#a09c97');strip(a-.009,a+.009,r-.49,h-.48,r-.39,h-.44,PORTALS.some(p=>j>=14&&p.j>=14&&cos(a)>0&&apart(p.a,a)<.01)?'#dba52c':'#ff773c');line('#233140',1,point(a+.012,r+offset(a),h+.68),point(b-.012,r+offset(b),h+.68))
 let p=project(...point(t,r+offset(t),h));if(p[2]>-2&&p[2]<32&&abs(p[0])<15+p[2]*W/(2*F))for(let k=0;k<19;k++){let u=a+.012+(step-.024)*k/19;strip(u,u+.007,r,h+.04,r,h+.79,seatColor(j,t,k));strip(u,u+.007,r,h+.75,r,h+.8,'#8a97a4')}
-if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+1,86,d+2.3,'#90adc6');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
+for(const p of PORTALS)if(j===p.j&&(apart(p.a,a)<.02||apart(p.a,t)<.02||apart(p.a,b)<.02)){
+ const w=1.7/r,back=rowR(j+3)+.5,low=tier(j-1,p.a),high=tier(j+3,p.a)+climb(p.a)+.5
+ strip(p.a-w*1.4,p.a+w*1.4,back,low,back,high-.3,cos(p.a)>0?'#c9952f':'#d9d9d4');strip(p.a-w,p.a+w,back,low,back,high,'#d9d9d4');strip(p.a-w*.65,p.a+w*.65,back,low,back,low+2.1,'#12151d')
+}
+if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+.7,86,d+2.2,cos(t)>.9?'#4a5f7a':'#39414f');strip(a+.014,b-.014,86,d+2.35,86,d+3.2,'#b9b4aa');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
 if(j==7||j==20)strip(a+.013,b-.013,r,h-.5,r,h+.1,'#d6dfe3')
 }
-if(!near){strip(a,b,70,0,70,3.5,'#132857');strip(a+.019,b-.019,70,3.5,70,3.64,'#fec04d');if(cos(t)<0)image(ad,t,70,1.8,8,1)}
+if(!near){strip(a,b,70,0,70,3.5,PAD);strip(a+.019,b-.019,70,3.5,70,3.64,PADTOP);if(cos(t)<0)image(ad,t,70,1.8,8,1)}
 }
 for(let s of [-1,1]){
 for(let r of [.45,1.67])line('white',1,[s*r,0,50],[s*r,0,51.84])
 for(let v of [50,51.84])line('white',1,[s*.45,0,v],[s*1.67,0,v])
 line('#ffcf16',3,point(s*1.835,72,0),point(s*1.835,72,14))
-let a=s*.57;strip(a-.16,a+.16,66,0,66,2.8,'#20283d');strip(a-.16,a+.16,62,2.65,67,2.88,'#1b4482');
+let a=s*.57;strip(a-s*.156,a+s*.238,69.8,0,69.8,2.36,'#20283d');strip(a-.13,a+.13,69.78,.35,69.78,1.2,'#c8764f');strip(a-s*.115,a+s*.15,69.7,.95,69.7,1.12,'#14264a');
 strip(s*1.32-.06,s*1.32+.06,67,0,67,1,wine)
 }
 strip(PI-.165,PI+.165,73,3.6,73,11.6,"#131923");for(let a of [PI])if(hypot(pos.x,pos.z)<90||cos(a)*pos.z<0){image(brand,a,97,30.2,25,2)}

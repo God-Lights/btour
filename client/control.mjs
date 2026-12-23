@@ -15,7 +15,9 @@ export function bodyHit(pitch,pose){
  const Y=1.85+(pitch[1]-1.85)*u+4.905*D*D*u*(1-u)-py
  return Math.abs(pitch[0]*u-px)<=.3&&Y>.02&&Y<1.85
 }
-export function inside([X,Y]){return Math.abs(X)<=.255&&Y>=.53&&Y<=1.28}
+// A strike if any part of the ball touches the zone, so the call matches the ball drawn on screen.
+export const BALL=.105
+export function inside([X,Y]){return Math.hypot(Math.max(0,Math.abs(X)-.255),Math.max(0,.53-Y,Y-1.28))<=BALL}
 // Field coordinates are metres. Painted lines are part of fair territory.
 export function fair(X,Z){return Math.abs(X)<=51-Z+.115}
 export function outOfLane(X,Z){
@@ -33,7 +35,7 @@ export function traceHit([x,y,z,vx,vy,vz]){
   let time=i*.005
   x+=vx*.005;z+=vz*.005;y+=vy*.005-4.905*.005**2;vy-=.04905
   let r=Math.hypot(x,z),ok=fair(x,z),range=Math.hypot(x,51-z)
-  if(!roof&&y>=67.72-.00345*r*r){
+  if(!roof&&y>=67.31-.00345*r*r){
    roof={time,x,y,z,ok}
    if(ok&&range>=90)return {type:'roofHR',time,roof}
    if(Math.abs(r-5*Math.round(r/5))<.38)return {type:ok?'double':'foul',time,roof}
@@ -76,8 +78,9 @@ export function cadence(a,b,tempo=0){
  const error=Math.min(1,Math.hypot(uneven,.72*drift))
  return {error:Math.sign(uneven||drift)*error,tempo:tempo ? .72*tempo+.28*mean:mean}
 }
+// The outer cells sit clear of the zone by more than the ball's width.
 export function aimPoint(col,row){
- return [(1-col)*(col===-1||col===3 ? .34/2:.205),.905+(1-row)*(row===-1||row===3 ? .49/2:.307)]
+ return [(1-col)*(col===-1||col===3 ? .43/2:.205),.905+(1-row)*(row===-1||row===3 ? .58/2:.307)]
 }
 export function bagRadius(sliding){return sliding?1.2:.9}
 
@@ -122,7 +125,7 @@ export function intercept(event,crew){
   const t=i*.005
   x+=vx*.005;z+=vz*.005;y+=vy*.005-4.905*.005**2;vy-=.04905
   const r=Math.hypot(x,z)
-  if(!roof&&y>=67.72-.00345*r*r){roof=true;vx*=.35;vz*=.35;vy=-Math.abs(vy)*.28}
+  if(!roof&&y>=67.31-.00345*r*r){roof=true;vx*=.35;vz*=.35;vy=-Math.abs(vy)*.28}
   if(y<=.105){
    bounced=true;y=.105;vy=Math.abs(vy)*.46
    if(vy<.55){vy=0;vx*=.99;vz*=.99}else{vx*=.72;vz*=.72}

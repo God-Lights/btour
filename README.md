@@ -15,6 +15,7 @@ node build.mjs
 node tests/auth.mjs
 node tests/room.mjs
 node tests/ai.mjs
+node tests/single.mjs
 node tests/login.mjs
 node tests/ping.mjs 220
 node tests/ping.mjs 300

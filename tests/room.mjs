@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {fakeContext,fakeDB,connect,FakeSocket} from './fakes.mjs'
 const {Room}=await import(process.cwd()+'/dist/server/index.js')
-const {roomContact,buntContact,traceHit,fieldPlan}=await import(process.cwd()+'/client/control.mjs')
+const {roomContact,buntContact,traceHit,fieldPlan,inside,locate}=await import(process.cwd()+'/client/control.mjs')
 // --- contact: timing decides the hit
 {
  const kind=(mode,t)=>traceHit([0,1.08,50.8,...roomContact(mode,t,[0,1.08])]).type
@@ -10,6 +10,13 @@ const {roomContact,buntContact,traceHit,fieldPlan}=await import(process.cwd()+'/
  assert.equal(kind('normal',2),'foul')
  const pace=t=>Math.hypot(...buntContact(t,0));assert(pace(0)<pace(.3)&&pace(.3)<pace(.8),'better timing deadens a bunt')
  console.log('contact curve OK')
+}
+// --- strike zone: any touch counts, and pitches aimed off the zone in rhythm stay balls
+{
+ for(const p of [[0,.9],[.255,.9],[.35,.9],[-.35,.9],[0,1.38],[0,.43],[.32,1.34]])assert(inside(p),'strike '+p)
+ for(const p of [[.37,.9],[-.37,.9],[0,1.39],[0,.42],[.34,1.37]])assert(!inside(p),'ball '+p)
+ for(let c=-1;c<4;c++)for(let r=-1;r<4;r++)for(let i=0;i<200;i++)assert.equal(inside(locate([c,r,0])),c>=0&&c<3&&r>=0&&r<3,'cell '+[c,r])
+ console.log('strike zone edges OK')
 }
 let clock=1e12;Date.now=()=>clock
 async function setup(){
