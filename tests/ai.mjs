@@ -40,7 +40,7 @@ if(process.argv[2]==='report'){
  for(const [a,b] of [['easy','easy'],['normal','normal'],['hard','hard'],['normal','easy'],['hard','normal'],['hard','easy']])show(a+' v '+b,await series(a,b,n))
 }else{
  for(const level of ['easy','normal','hard']){
-  const t=await series(level,level,12)
+  const t=await series(level,level,40)
   assert(t.kinds[0]&&t.kinds[1]&&t.kinds[3],level+' makes outs, takes bases and strikes out')
  }
  const strong=await series('hard','easy',40);assert(strong.wins>=22,'hard beats easy, won '+strong.wins+' of 40')
