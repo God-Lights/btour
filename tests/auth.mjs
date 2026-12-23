@@ -139,6 +139,16 @@ const soloAdmin=as(await login({query:'&code=codeC',cookies:{}})),solo=body=>cal
 assert.equal((await json(await solo({})))[1].nickname,'선수1')
 assert.equal((await json(await solo({nickname:'홍길순'})))[1].nickname,'홍길순','logging in shows the name, replacing an old nickname')
 assert.equal((await solo({op:'rename',nickname:'별명'})).status,400,'no separate public nickname')
+{ // Games kept on the device while offline arrive later; repeats and lower scores change nothing.
+ const best=[0,0,0,0,0,1,1,1,1,1],swings=[0,0,null,null,null,1,0,0,1,0],at=Date.now()-60000
+ const rec=async b=>(await json(await solo({op:'record',key:'2'.repeat(64),nickname:'김학생',combined:true,at,...b})))[1]
+ assert.deepEqual([(await rec({swings})).best,(await rec({swings:best})).best,(await rec({swings})).best,(await rec({swings:best})).best],[400,1000,1000,1000])
+ assert.equal((await solo({op:'record',combined:true,at,swings:[1]})).status,400)
+ assert.equal((await solo({op:'record',combined:true,swings})).status,400,'needs the time it was played')
+ const board=await json(await call('/api/solo',{method:'POST',body:{op:'board',combined:true},origin:null,...soloAdmin}))
+ assert.deepEqual(board[1].rows.map(r=>[r.nickname,r.best]),[['김학생',1000]],'the big screen needs no player')
+ assert.equal((await call('/api/solo',{method:'POST',body:{op:'board',combined:true},origin:null})).status,401)
+}
 // --- update notice: the build stamp is public and changes with the client files
 res=await call('/api/version');const ver=await res.json();assert.match(ver.v,/^[a-f0-9]{12}$/);assert.equal((await call('/api/version',{method:'POST'})).status,405)
 for(const path of ['/api/duel','/api/watch?code=1234ABCD'])assert.equal((await call(path,{method:'POST',body:{}})).status,404,path)
