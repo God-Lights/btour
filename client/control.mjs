@@ -1,3 +1,18 @@
+// Browsers sometimes report one huge mouse movement while the pointer is locked. A sudden jump is held back until the
+// next event: a real flick carries on the same way and is then applied in full, a stray one is dropped.
+export function steadyMouse(){
+ let px=0,py=0,at=-1e9,held=null
+ return (mx,my,t)=>{
+  const size=Math.hypot(mx,my),before=t-at<120?Math.hypot(px,py):0,along=mx*px+my*py
+  at=t
+  if(held){
+   const [hx,hy]=held;held=null
+   if(size>.25*Math.hypot(hx,hy)&&mx*hx+my*hy>0){px=mx;py=my;return [mx+hx,my+hy]}
+  }else if(size>150&&(size>6*Math.max(before,10)||along<0&&size>1.5*before)){held=[mx,my];return [0,0]}
+  px=mx;py=my
+  return [mx,my]
+ }
+}
 // Coordinates from the mound, with positive X on the pitcher's left.
 export function locate([col,row,beat],random=Math.random){
  const error=Math.abs(beat)
