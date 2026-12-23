@@ -44,7 +44,7 @@ function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill
 c.fillStyle=TRACK;c.fillRect(-80,-80,160,160)
 const grass=()=>{
  c.beginPath();for(let i=0;i<=120;i++){let a=1.83+i*(tau-3.66)/120,r=68.3+offset(a);c.lineTo(r*sin(a),r*cos(a))}
- c.lineTo(-22,35.4);c.bezierCurveTo(-12,47.5,-10,58.5,0,58.5);c.bezierCurveTo(10,58.5,12,47.5,22,35.4);c.closePath()
+ c.lineTo(-26,37.4);c.bezierCurveTo(-17,46.6,-12,58.8,0,58.8);c.bezierCurveTo(12,58.8,17,46.6,26,37.4);c.closePath()
 }
 const mow=()=>{for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}}
 grass();c.fillStyle=TURF;c.fill()
@@ -90,8 +90,23 @@ function seatColor(j,a,k){
 if(cos(a)<-.64)return lettered(j,a)?'#eef3f4':['#6996a5','#689bab','#75a8b2'][k%3]
 // Diamond Club: burgundy seats behind the plate, 14 m from the catcher.
 if(j<4&&cos(a)>.93)return ['#6d1c2c','#7b2434','#5f1726'][k%3]
-return j<14?['#8a99a8','#95a3b1','#8092a2'][k%3]:['#73879b','#7d90a3','#697e93'][k%3]
+return j<14?['#a2adba','#abb6c2','#99a5b3'][k%3]:['#929fae','#9ba8b6','#8996a6'][k%3]
 }
+// Entrances to the stands, placed from the photographs: 12 on each infield deck, 6 on the upper and 4 on the lower outfield deck.
+// a: angle, j: first of the four rows it is cut into. Each belongs to one of the outside gates A to G.
+const GATES={A:'홈 출입문',B:'홈 출입문',C:'중앙 출입문',D:'원정 출입문',E:'원정 출입문',F:'외야 출입문',G:'외야 출입문'}
+const PORTALS=[]
+for(const [first,centre,list] of [[8,0,[10,30,40,60,70,80]],[17,0,[10,20,30,50,60,70]],[10,PI,[25,40]],[15,PI,[10,25,40]]])for(const s of [-1,1])for(const deg of list){
+ const side=centre?-s:s
+ PORTALS.push({a:atan2(sin(centre+s*deg*PI/180),cos(centre+s*deg*PI/180)),j:first,gate:centre?side<0?'F':'G':deg<15?'C':deg<35?s>0?'B':'D':s>0?'A':'E'})
+}
+const rowR=j=>72+j+(j>=14?3:0)
+const apart=(a,b)=>abs(atan2(sin(a-b),cos(a-b)))
+// The portal cut into row j at this angle. before/after widen it by rows, for the landings in front and behind.
+function portalAt(a,j,before=0,after=0){return PORTALS.find(p=>j>=p.j-before&&j<p.j+4+after&&(j>=14)===(p.j>=14)&&apart(a,p.a)<step/6)}
+// The dugouts are built in under the first three rows of the stands, behind an opening in the wall.
+const DUG={a:.57,from:-.156,to:.238,ceil:2.36,back:72.5}
+function dug(a){const d=abs(a>PI?a-tau:a)-DUG.a;return d>DUG.from&&d<DUG.to}
 // Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
 const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
 const arches=[]
@@ -103,7 +118,7 @@ for(let h of [1.1,4.6])arches.push([p(j,h),p(j+1,h),.42])
 arches.push([p(j,j%2?1.1:4.6),p(j+1,j%2?4.6:1.1),.26])
 if(n<9&&j%2===0)arches.push([p(j,4.6),[p(j,4.6)[0],height(hypot(p(j,4.6)[0],z+10))-4.6,z+10],.19])
 }}
-for(let [a,b,w] of arches)beam('#c9cbc8',a,b,w)
+for(let [a,b,w] of arches)beam('#bfbab0',a,b,w)
 
 const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#56585a',side:T.DoubleSide}),0,0,0)
 let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*2.7,height(i*2.7)-.28)),96),new T.MeshBasicMaterial({color:'#fff5da',side:T.DoubleSide}),0,0,0)
@@ -148,9 +163,10 @@ beam('#96989b',p(b,j*9),p(a,(j+1)*9),.25)
 for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
 const lowWall=cheerSector(floor(i/4))
-if(i%4===0&&!gap(a)&&!blind(a)&&!lowWall)for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
-if(lowWall){ring(PAD,70,.6,3.1,1.2,.4,a);ring(PADTOP,70,1.25,3.1,.13,.5,a)}
-else if(i%4!==0||gap(a)||blind(a)){ring(PAD,70,1.75,3.1,3.5,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
+if(i%4===0&&cos(a)>0&&!gap(a)&&!lowWall&&!dug(a))for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
+if(dug(a)){ring(PAD,70,(DUG.ceil+3.5)/2,3.1,3.5-DUG.ceil,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
+else if(lowWall){ring(PAD,70,.6,3.1,1.2,.4,a);ring(PADTOP,70,1.25,3.1,.13,.5,a)}
+else if(i%4!==0||cos(a)<0||gap(a)){ring(PAD,70,1.75,3.1,3.5,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
 if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
 if(gap(a)||blind(a))continue
@@ -159,8 +175,8 @@ if(i%4){
 ring('#101d30',87,deck+1.2,3.83,2.36,.8,a)
 // Sixteen sky boxes behind the plate; elsewhere the concourse stays dark under the deck.
 if(min(i,144-i)<=10){
- ring('#efe3cb',86.55,deck+1.42,3.3,1.5,.15,a);ring('#8f2435',86.45,deck+.86,3,.36,.12,a)
- ring(light,86.3,deck+2.24,3.4,.07,.3,a);ring('#2a3140',86.4,deck+1.42,.09,1.5,.14,a)
+ ring('#33445a',86.55,deck+1.42,3.3,1.5,.15,a);ring('#d8d4ca',86.45,deck+.72,3.4,.1,.12,a)
+ ring(light,86.3,deck+2.24,3.4,.07,.3,a);for(const d of [-.019,0,.019])ring('#aeb4bb',86.42,deck+1.42,.07,1.5,.14,a+d)
 }else ring('#39414f',86.5,deck+1.55,3.6,.08,.12,a)
 ring('#b9b4aa',86.5,deck+2.78,3.86,.86,1.1,a)
 for(let j of [6,19]){
@@ -183,12 +199,19 @@ if(j<3&&cheerSector(i))continue
 let r=72+j,y=tier(j,a+step/2)
 if(j>=14)r+=3
 for(let k=0;k<6;k++){
-let t=a+(k+.5)*step/6
-ring(j%2?'#595964':'#646473',r,y/2-.06,r*step/6+.04,y+.12,1.07,t)
+let t=a+(k+.5)*step/6,p=portalAt(t,j)
+if(p){
+ // Only the stairs beside the entrance remain of this part of the row.
+ const w=r*step/6-1.74,at=p.a+(sin(t-p.a)>0?1:-1)*(1.74+w/2)/r
+ ring(cos(a)>0?'#c9952f':'#8f8c88',r,y/2-.06,w,y+.12,1.07,at)
+}else if(j<3&&dug(t))ring(j%2?'#595964':'#646473',r,(DUG.ceil+.25+y)/2,r*step/6+.04,y-DUG.ceil-.25,1.07,t)
+else ring(j%2?'#595964':'#646473',r,y/2-.06,r*step/6+.04,y+.12,1.07,t)
 }
-ring('#aba7a3',r,y+.02,1.62,.045,1,a)
-ring('#ff773c',r-.405,y+.05,1.62,.02,.095,a)
-if(j<14&&cos(a)>.05){
+const cut=portalAt(a,j)
+// On the upper infield deck the stairs that lead to an entrance are painted yellow.
+const yellow=j>=14&&cos(a)>0&&PORTALS.some(p=>p.j>=14&&apart(p.a,a)<.01)
+if(!cut){ring(yellow?'#dba52c':'#aba7a3',r,y+.02,1.62,.045,1,a);if(yellow)ring('#d39d28',r-.56,y-.27,1.62,.62,.05,a);else ring('#ff773c',r-.405,y+.05,1.62,.02,.095,a)}
+if(j<14&&cos(a)>.05&&!portalAt(a,j,1)){
  for(let side of [-1,1]){
  let t=a+side*.014
  ring('#929ca6',r,y+.46,.045,.9,.045,t)
@@ -201,12 +224,23 @@ if(j<14&&cos(a)>.05){
 let n=floor((r*step-2)/.63)
 for(let k=0;k<n;k++){
 let t=a+step/2+(k-(n-1)/2)*.63/r,col=seatColor(j,t,k+i)
+if(portalAt(t,j,1,cos(t)>0?1:0))continue
 if(j<3&&cos(a)>-.5)ring('#48515d',r-.34,y+.71,.63,.065,.28,t)
 ring(col,r+.2,y+.54,.55,.6,.11,t);ring(col,r,y+.28,.55,.12,.46,t);ring(dark,r,y+.12,.35,.23,.25,t)
 }
 }
 let h=tier(13,a+step/2);ring(stone,87,h/2,15.4,h,3.4,a+step/2)
 for(let j=0;j<6;j++)ring(stone,85.8+j*.5,tier(13,a)+.25*j,2.5,1+j*.5,.54,a)
+}
+const gateSigns={}
+for(const g in GATES)gateSigns[g]=texture(512,112,c=>{c.fillStyle='#0f7a55';c.fillRect(0,0,512,112);c.textBaseline='middle';c.fillStyle='#ffe14d';c.font='900 92px Arial';c.fillText(g,24,60);c.fillStyle='white';c.font='bold 62px sans-serif';c.fillText(GATES[g],112,60,384)})
+for(const {a,j,gate} of PORTALS){
+ const floorY=tier(j-1,a),back=rowR(j+3)+.5,top=tier(j+3,a)+climb(a)+.5
+ ring('#8f8c88',rowR(j)+1.5,floorY/2,3.7,floorY,4.06,a)
+ for(const s of [-1,1])for(let k=0;k<4;k++){const r=rowR(j+k),h=tier(j+k,a)+.8-floorY;ring(cos(a)>0?'#bd8a2b':'#d9d9d4',r,floorY+h/2,.24,h,1.04,a+s*1.62/r)}
+ ring('#d9d9d4',back-.1,(floorY+top)/2,3.5,top-floorY,.24,a)
+ ring('#12151d',back-.25,floorY+1.08,2.2,2.16,.08,a);ring(light,back-.3,floorY+2.08,1.9,.06,.08,a)
+ panel(gateSigns[gate],back-.32,floorY+2.48,a,2,.44)
 }
 // Cheering platforms: the grey deck in front of the cheering blocks, with a LED fascia and speakers.
 const stageBoards=[sign('GodLights  응원단상','#861538','white',1024,128),sign('AWAY  원정 응원단상','#1f3f7a','white',1024,128)]
@@ -370,7 +404,7 @@ for(let j=0;j<4;j++){beam('#95999b',p(t,j*10),p(u,j*10+10),.26);beam('#95999b',p
 
 
 // Dugouts follow the reference photos: navy ceiling with down lights, wooden benches in steps, a red and white sponsor wall,
-// wooden barrier boxes at the front and a small turf lane with a net at one end.
+// a navy rail at the front and a small turf lane with a net at one end.
 const dugoutWall=texture(1920,192,c=>{
  for(let i=0;i<30;i++)for(let j=0;j<3;j++){
   const red=(i+j)%2===0
@@ -380,35 +414,32 @@ const dugoutWall=texture(1920,192,c=>{
 })
 for(let s of [-1,1]){
 const a=s*.57
-ring('#16233f',65,2.8,22,.44,5,a);ring('#d8452f',62.55,2.8,22,.46,.08,a);ring('#f1efe9',62.5,2.95,22,.1,.08,a)
-for(let k=-4;k<=4;k++)for(let m of [64.1,66])ring('#fff3cf',m,2.56,.34,.03,.34,a+k*.045)
-ring(dark,67,1.3,22,2.6,.32,a)
-ring('#7d8087',65,.03,22,.06,5,a)
-for(let k=-10;k<=10;k++)for(let m of [63.3,64.9,66.5])if((k+(m>64?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,a+k*.0135)
-ring('#14264a',66.72,.55,21,1.1,.08,a)
-panel(dugoutWall,66.7,1.75,a,21,1.7,true)
+const at=d=>a+s*d,H=DUG.ceil,mid=at((DUG.from+DUG.to)/2),wide=(DUG.to-DUG.from)*72.5+.8
+ring('#16233f',72.55,H+.14,wide,.28,5,mid);ring('#7d8087',72.4,.03,wide,.06,4.9,mid);ring(dark,74.85,H/2,wide,H,.3,mid)
+for(const d of [DUG.from,DUG.to])ring('#14264a',72.4,H/2,.3,H,5,at(d))
+for(let k=-4;k<=4;k++)for(let m of [71.6,73.5])ring('#fff3cf',m,H-.02,.34,.03,.34,at(k*.04))
+for(let k=-10;k<=10;k++)for(let m of [70.8,72.4,74])if((k+(m>71.6?1:0))%2===0)ring('#5b5e66',m,.065,.9,.02,1.6,at(k*.0121))
+ring('#14264a',74.6,.55,21,1.1,.08,a)
+panel(dugoutWall,74.4,1.45,a,21,1.7,true)
 // stepped wooden benches
 for(let k=0;k<3;k++){
- const top=.5+k*.42,r=65.4+k*.55
- ring('#c8764f',r,top/2,20.6,top,.55,a);ring('#d98d62',r,top+.01,20.6,.03,.55,a);ring('#a85e3c',r-.27,top/2,20.6,top,.03,a)
+ const top=.45+k*.38,r=73.3+k*.5
+ ring('#c8764f',r,top/2,19.6,top,.5,a);ring('#d98d62',r,top+.01,19.6,.03,.5,a);ring('#a85e3c',r-.25,top/2,19.6,top,.03,a)
 }
-// bat rack on the wall
-ring('#a8743f',66.55,1.25,2.2,1.6,.3,a+s*.14)
-for(let k=0;k<4;k++)ring('#2b2018',66.38,.8+k*.34,2,.06,.05,a+s*.14)
-// cooler
-ring('#c4202f',64.9,.5,.8,1,.8,a-s*.1)
-// high-back benches at the dugout ends, roof posts and the front navy rail with net
-for(let k=-2;k<=2;k++)ring('#26324d',64,1.45,.1,2.65,.1,a+k*.054)
-for(let e of [-1,1]){const q=a+e*.15;ring('#c8764f',64.7,.5,.5,1,2.6,q);ring('#c8764f',64.45,.9,.5,1.8,.14,q)}
-ring('#14264a',62.4,1.05,20.4,.2,.14,a)
-for(let k=-5;k<=5;k++)ring('#14264a',62.4,.55,.16,1.1,.16,a+k*.0295)
-for(let y of [.3,.6,.9,1.3,1.6])ring('#10151f',62.45,y,20.4,.03,.03,a)
-ring(light,64.4,2.55,17,.045,.18,a);panel(ribbon,62.25,2.8,a,15,.48,true)
-// turf lane with a net at the end of the dugout
-const t=a+s*.215
-ring('#2f7d3a',64.6,.06,3.2,.12,3.6,t)
-for(let y of [.5,1,1.5,2,2.5])ring('#10151f',63,y,3.4,.05,.05,t)
-for(let m of [63,66.2])ring('#10151f',m,1.4,.08,2.8,.08,t+s*.03)
+// bat rack, cooler and a high-back bench at the far end
+ring('#a8743f',74.24,1.2,2.2,1.6,.3,at(.126))
+for(let k=0;k<4;k++)ring('#2b2018',74.07,.75+k*.34,2,.06,.05,at(.126))
+ring('#c4202f',72.4,.5,.8,1,.8,at(-.128))
+ring('#c8764f',72.2,.5,.5,1,2.6,at(.148));ring('#c8764f',71.95,.9,.5,1.8,.14,at(.148))
+// navy rail with a net in the opening; the way in is at the end nearer the plate
+for(let k=-2;k<=2;k++)ring('#26324d',70.1,H/2,.12,H,.12,at(.0175+k*.066))
+ring('#14264a',69.9,1.05,18.4,.18,.14,at(.0175))
+for(let k=-5;k<=5;k++)ring('#14264a',69.9,.52,.16,1.05,.16,at(.0175+k*.0262))
+for(let y of [.3,.6,.9])ring('#10151f',69.95,y,18.4,.03,.03,at(.0175))
+ring(light,70.35,H-.05,17,.045,.12,a);panel(ribbon,69.72,2.92,a,15,.62,true)
+// turf lane behind a net at the far end
+ring('#2f7d3a',72.2,.07,4.6,.12,4,at(.194))
+for(let y of [.5,1,1.5,2])ring('#10151f',70.1,y,5,.05,.05,at(.196))
 }
 // Wine coloured slab beside each stand (kept as before; no pitching track)
 for(let s of [-1,1]){
@@ -579,25 +610,58 @@ let x=0,z=55,y=0,v=0,yaw=0,pitch=-.08,third=false,sit=false,state='menu',keys={}
 function terrain(x,z,check=true){
 let a=atan2(x,z),r=hypot(x,z)-offset(a),side=abs(a-round(a/step)*step)*r
 if((gap(a)||blind(a))&&r>69.45)return null
-if(r>100.48||abs(r-70)<.54&&side>1.14)return null
+// Two levels here: the dugout for someone at field height, the front rows of the stand for anyone above it.
+if(r>69.4&&r<74.6&&dug(a)){
+ if(y<2){const d=abs(a)-DUG.a;return r>DUG.back||d>.222||d<-.142||r<70.3&&d>-.115?null:0}
+ if(r<71.5)return null
+}
+if(r>100.48||abs(r-70)<.54&&(side>1.14||cos(a)<0))return null
 if(r<69.5){
 if(abs(abs(a)-1.32)*r<4.8&&r>66.1)return .98
-if(abs(abs(a)-.57)*r<11.5&&r>65.4&&r<67.5)return null
 return max(0,min(.27,(2.8-hypot(x,z-32.6))*.15))}
 if(r>70.3&&r<71.5&&side>1.14)return null; if(r<71.5)return max(0,min(2.1,(r-70.27)*2))
 if(r<STAGE_R[1]&&cheerSector(floor((a+tau)%tau/step)))return STAGE_Y
 if(r>=85.5&&r<88.5){if(side>1.15&&r>86.13)return null;return tier(13,a)+(side>1.15?0:.5+floor((r-85.5)*2)*.5)}
 
 let f=r-71.5-(r>=88.5?3:0)
+const p=portalAt(a,floor(f),1,cos(a)>0?1:0)
+if(p){
+ const w=apart(a,p.a)*r,d=f-p.j
+ if(d<0||d>=4)return tier(floor(f),a)
+ if(check&&(abs(w-1.62)<.26||w<1.62&&d>3.6))return null
+ return tier(w<1.62?p.j-1:floor(f),a)
+}
 if(check&&side>.79&&abs(f%1-.64)<.31)return null
 return tier(floor(f),a)}
 function move(u,w){if(room&&radiusAt(x+u,z+w)>69.25)return;let h=terrain(x+u,z+w);if(h!==null&&h<=y+.74){x+=u;z+=w}}
+// Stand in an entrance, looking at the field.
+function standAt({a,j}){
+ clearSports();tour=-1;const r=rowR(j)+.6+offset(a)
+ x=r*sin(a);z=r*cos(a);v=0;third=sit=false;y=terrain(x,z,false);yaw=atan2(x,z-18);pitch=-.12
+}
+function atDoor(){
+ if(room||sit||slide)return null
+ const a=atan2(x,z),r=hypot(x,z)-offset(a),f=r-71.5-(r>=88.5?3:0),p=r>71.5&&portalAt(a,floor(f))
+ return p&&apart(a,p.a)*r<1.2&&f-p.j>2.9?p:null
+}
+function gateMenu(from){
+ if(from){standAt(from);mode('play')}
+ popup('출입문','<p class="note">나갈 출입문을 고르면 그쪽 관중석 입구로 들어갑니다.</p><div id="choices"></div>')
+ const where={A:'1루 바깥쪽',B:'1루 안쪽',C:'포수 뒤',D:'3루 안쪽',E:'3루 바깥쪽',F:'외야 왼쪽',G:'외야 오른쪽'}
+ for(const g in GATES)for(const upper of [false,true]){
+  const p=PORTALS.find(p=>p.gate===g&&p.j>=14===upper)
+  if(p)button($('#choices'),g+' '+GATES[g]+'<small>'+where[g]+(upper?' · 위층':' · 아래층')+'</small>',()=>{standAt(p);mode('play')})
+ }
+ button(article,from?'계속 둘러보기':'돌아가기',close,true)
+}
 function action(){
 if(room)return
 tour=-1
 if(sit){sit=false;let a=atan2(x,z),r=hypot(x,z)-.38;x=sin(a)*r;z=cos(a)*r;return}
 let a=atan2(x,z),r=hypot(x,z)-offset(a)
+if(y<2&&r<74.6&&dug(a))return
 if(r<71.5||r>=85.5&&r<88.5||r>100.49)return
+if(portalAt(a,floor(r-71.5-(r>=88.5?3:0)),1,1))return
 if(abs(a-round(a/step)*step)*r<1.4)a=round(a/step)*step+1.52/r
 r=min(100,round(r))+offset(a);x=r*sin(a);z=r*cos(a);yaw=a;pitch=-.26;third=false;sit=true;y=terrain(x,z,false);v=0}
 const ball=mesh(new T.SphereGeometry(BALL,20,14),new T.MeshBasicMaterial({color:0xfff9dc}),0,0,0)
@@ -1925,7 +1989,7 @@ function followCamera(dt,lean){
  for(let j=1;j<=32;j++){
   let t=j/32,X=x+arm.x*t,Z=z+arm.z*t,Y=cam.position.y+arm.y*t
   let h=terrain(X,Z,false),a=atan2(X,Z),r=hypot(X,Z)-offset(a)
-  let roof=abs(abs(a)-.57)*r<11.7&&r>62.3&&r<67.7&&Y>2.35&&Y<3.28
+  let roof=y<2&&r>69.6&&dug(a)&&Y>DUG.ceil-.1
   let seat=r>71.5&&terrain(X,Z)==null&&Y<h+1.04
   if(h===null||Y<h+.27||roof||seat){limit=max(0,(j-2)/32);break}
  }
@@ -2153,6 +2217,7 @@ if(slide){
 const stepX=(u*cos(yaw)-w*sin(yaw))*speed,stepZ=(-w*cos(yaw)-u*sin(yaw))*speed
 skateStep(dt,stepX,stepZ,!!n)
 if(!sit){for(let i=0;i<3;i++){move((u*cos(yaw)-w*sin(yaw))*speed/3,0);move(0,(-w*cos(yaw)-u*sin(yaw))*speed/3);let ground=terrain(x,z,false);if(ground!=null)y=max(y,ground)}v-=16*dt;y+=v*dt;let base=terrain(x,z,false)??0;if(y<=base){y=base;v=0}}
+{const p=state==='play'&&modal.hidden&&atDoor();if(p){gateMenu(p);return}}
 if(skate){skate.x=x;skate.z=z}
 let lean=drill?min(1,drill.dash*7,(.62-drill.dash)*7):min(1,slide*7,(.82-slide)*7)
 syncView()
@@ -2178,7 +2243,7 @@ hudText($('#status'),statusLine)
 followCamera(dt,lean)
 let r=hypot(x,z)-offset(atan2(x,z))
 $('#compare').hidden=tour<0
-hudText($('#zone'),drill?names[drill.i-1]+' 주자':tour>=0?spots[tour][0]:sit?'좌석 체험':r<69.5?'그라운드':r<71.5||r>=85.5&&r<88.5?'관중 복도':r<78.5?'1층 관중석':r<85.5?'2층 관중석':r<94.5?'3층 관중석':'4층 관중석')
+hudText($('#zone'),drill?names[drill.i-1]+' 주자':tour>=0?spots[tour][0]:sit?'좌석 체험':r<69.5?'그라운드':y<2&&r<74.6&&dug(atan2(x,z))?'더그아웃':portalAt(atan2(x,z),floor(r-71.5-(r>=88.5?3:0)))?'출입구':r<71.5||r>=85.5&&r<88.5?'관중 복도':r<78.5?'1층 관중석':r<85.5?'2층 관중석':r<94.5?'3층 관중석':'4층 관중석')
 hudText($('#view'),third?'1인칭 전환':'3인칭 전환')
 hudText($('#act'),sit?'일어나기':'착석')
 $('#hint').hidden=tour>=0||fieldOK()
@@ -2204,7 +2269,7 @@ function visit(i){
  i=(i+spots.length)%spots.length
  let [,a,r,target]=spots[i],R=r+offset(a)
  x=R*sin(a);z=R*cos(a);v=0;third=sit=false
- if(r>70)action()
+ if(r>70){y=9;action()}
  else y=terrain(x,z,false)
  tour=i
  yaw=atan2(x,z-target);pitch=-atan2(y+(sit?1.16:1),hypot(x,z-target))
@@ -2221,8 +2286,9 @@ $('#allSeats').onclick=away
 function seats(){
 popup('좌석 체험')
 button(article,'3루 원정석 투어  ·  8개 시점',away,true)
+button(article,'출입문으로 입장  ·  A~G',()=>gateMenu())
 for(let [name,a,r] of [['포수 뒤 · 다이아몬드클럽',.036,74],['1루 · 응원석',1.14,81],['3루 · 응원석',-1.14,81],['1루 상단 · 전경',.96,97],['3루 상단 · 전경',-.96,97],['내야 · 3층',.44,91],['내야 · 4층',-.26,98],['중앙 상단 · 홈 정면',.017,100],['외야 · 우중간',2.52,80]]){
-button(article,name,()=>{x=(r+offset(a))*sin(a);z=(r+offset(a))*cos(a);v=0;sit=false;action();yaw=atan2(x,z-18);pitch=-atan2(y+1,hypot(x,z-18));if(r===97){yaw=atan2(x,z-16);pitch=-.255}if(r===100){x=0;z=r+offset(0);yaw=0;pitch=-.264};mode('play')})}
+button(article,name,()=>{x=(r+offset(a))*sin(a);z=(r+offset(a))*cos(a);v=0;sit=false;y=9;action();yaw=atan2(x,z-18);pitch=-atan2(y+1,hypot(x,z-18));if(r===97){yaw=atan2(x,z-16);pitch=-.255}if(r===100){x=0;z=r+offset(0);yaw=0;pitch=-.264};mode('play')})}
 button(article,'돌아가기',close)
 }
 function button(parent,t,fn,main=false){let b=document.createElement('button');b.innerHTML=t;b.onclick=fn;if(main)b.className='primary';parent.append(b)}
@@ -3312,7 +3378,8 @@ if(t-mark>700){
   if(slowFrames>=3||slowFrames<=-8){
    const ceiling=min(1.6,devicePixelRatio,[.7,1,1.6][cfg.q])
    let next=slowFrames>0?max(.65,min(qualityCap,ceiling)-.15):qualityCap<ceiling?min(ceiling,qualityCap+.1):qualityCap
-   if(next!==qualityCap){qualityCap=next;resize()}
+   // Resizing clears the picture, so draw it again before this frame is shown.
+   if(next!==qualityCap){qualityCap=next;resize();renderer.render(scene,cam)}
    slowFrames=0
   }
  }
@@ -3341,7 +3408,7 @@ poly('#fff3d7',...circle(43,61));for(let r=5;r<=105;r+=4)line('#303442',1.6,...c
 for(let [a,b,w] of arches)line('#abb1b9',max(1,w*F/max(48,project(...a)[2])),a,b)
 for(let [a,r,h] of hanging)poly('#151823',point(a-.017,r,h),point(a+.017,r,h),point(a+.017,r,h-.5),point(a-.017,r,h-.5))
 function outline(r){return Array.from({length:181},(_,i)=>{let a=i*tau/180;return point(a,r+offset(a),0)})}
-poly(TRACK,...outline(73));poly(TURF,...Array.from({length:91},(_,i)=>{let a=1.83+i*(tau-3.66)/90;return point(a,68.3+offset(a),0)}),[-22,0,35.4],[-12.6,0,48],[-6,0,57],[0,0,58.5],[6,0,57],[12.6,0,48],[22,0,35.4])
+poly(TRACK,...outline(73));poly(TURF,...Array.from({length:91},(_,i)=>{let a=1.83+i*(tau-3.66)/90;return point(a,68.3+offset(a),0)}),[-26,0,37.4],[-16,0,48.6],[-8,0,56.7],[0,0,58.8],[8,0,56.7],[16,0,48.6],[26,0,37.4])
 c.save();c.clip()
 for(let j=-72;j<72;j+=8)poly('#5b974a',[j,0,75],[j+4,0,75],[j+4,0,-75],[j,0,-75])
 c.restore()
@@ -3366,9 +3433,13 @@ if(blind(t)&&j<14)continue
 let r=72+j+(j>=14?3:0),h=tier(j,t)
 strip(a,b,r+.55,h,r-.55,h-.4,'#8a8790')
 strip(a+.012,b-.012,r,h-.2,r,h+.73,seatColor(j,t,i+j))
-strip(a-.009,a+.009,r-.55,h-.55,r+.55,h,'#a09c97');strip(a-.009,a+.009,r-.49,h-.48,r-.39,h-.44,'#ff773c');line('#233140',1,point(a+.012,r+offset(a),h+.68),point(b-.012,r+offset(b),h+.68))
+strip(a-.009,a+.009,r-.55,h-.55,r+.55,h,'#a09c97');strip(a-.009,a+.009,r-.49,h-.48,r-.39,h-.44,PORTALS.some(p=>j>=14&&p.j>=14&&cos(a)>0&&apart(p.a,a)<.01)?'#dba52c':'#ff773c');line('#233140',1,point(a+.012,r+offset(a),h+.68),point(b-.012,r+offset(b),h+.68))
 let p=project(...point(t,r+offset(t),h));if(p[2]>-2&&p[2]<32&&abs(p[0])<15+p[2]*W/(2*F))for(let k=0;k<19;k++){let u=a+.012+(step-.024)*k/19;strip(u,u+.007,r,h+.04,r,h+.79,seatColor(j,t,k));strip(u,u+.007,r,h+.75,r,h+.8,'#8a97a4')}
-if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+.7,86,d+2.2,cos(t)>.9?'#efe3cb':'#39414f');strip(a+.014,b-.014,86,d+2.35,86,d+3.2,'#b9b4aa');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
+for(const p of PORTALS)if(j===p.j&&(apart(p.a,a)<.02||apart(p.a,t)<.02||apart(p.a,b)<.02)){
+ const w=1.7/r,back=rowR(j+3)+.5,low=tier(j-1,p.a),high=tier(j+3,p.a)+climb(p.a)+.5
+ strip(p.a-w*1.4,p.a+w*1.4,back,low,back,high-.3,cos(p.a)>0?'#c9952f':'#d9d9d4');strip(p.a-w,p.a+w,back,low,back,high,'#d9d9d4');strip(p.a-w*.65,p.a+w*.65,back,low,back,low+2.1,'#12151d')
+}
+if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+.7,86,d+2.2,cos(t)>.9?'#4a5f7a':'#39414f');strip(a+.014,b-.014,86,d+2.35,86,d+3.2,'#b9b4aa');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
 if(j==7||j==20)strip(a+.013,b-.013,r,h-.5,r,h+.1,'#d6dfe3')
 }
 if(!near){strip(a,b,70,0,70,3.5,PAD);strip(a+.019,b-.019,70,3.5,70,3.64,PADTOP);if(cos(t)<0)image(ad,t,70,1.8,8,1)}
@@ -3377,7 +3448,7 @@ for(let s of [-1,1]){
 for(let r of [.45,1.67])line('white',1,[s*r,0,50],[s*r,0,51.84])
 for(let v of [50,51.84])line('white',1,[s*.45,0,v],[s*1.67,0,v])
 line('#ffcf16',3,point(s*1.835,72,0),point(s*1.835,72,14))
-let a=s*.57;strip(a-.16,a+.16,66,0,66,2.8,'#20283d');strip(a-.16,a+.16,62,2.65,67,2.88,'#1b4482');
+let a=s*.57;strip(a-s*.156,a+s*.238,69.8,0,69.8,2.36,'#20283d');strip(a-.13,a+.13,69.78,.35,69.78,1.2,'#c8764f');strip(a-s*.115,a+s*.15,69.7,.95,69.7,1.12,'#14264a');
 strip(s*1.32-.06,s*1.32+.06,67,0,67,1,wine)
 }
 strip(PI-.165,PI+.165,73,3.6,73,11.6,"#131923");for(let a of [PI])if(hypot(pos.x,pos.z)<90||cos(a)*pos.z<0){image(brand,a,97,30.2,25,2)}
