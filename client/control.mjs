@@ -35,7 +35,7 @@ export function traceHit([x,y,z,vx,vy,vz]){
   let time=i*.005
   x+=vx*.005;z+=vz*.005;y+=vy*.005-4.905*.005**2;vy-=.04905
   let r=Math.hypot(x,z),ok=fair(x,z),range=Math.hypot(x,51-z)
-  if(!roof&&y>=67.72-.00345*r*r){
+  if(!roof&&y>=67.31-.00345*r*r){
    roof={time,x,y,z,ok}
    if(ok&&range>=90)return {type:'roofHR',time,roof}
    if(Math.abs(r-5*Math.round(r/5))<.38)return {type:ok?'double':'foul',time,roof}
@@ -125,7 +125,7 @@ export function intercept(event,crew){
   const t=i*.005
   x+=vx*.005;z+=vz*.005;y+=vy*.005-4.905*.005**2;vy-=.04905
   const r=Math.hypot(x,z)
-  if(!roof&&y>=67.72-.00345*r*r){roof=true;vx*=.35;vz*=.35;vy=-Math.abs(vy)*.28}
+  if(!roof&&y>=67.31-.00345*r*r){roof=true;vx*=.35;vz*=.35;vy=-Math.abs(vy)*.28}
   if(y<=.105){
    bounced=true;y=.105;vy=Math.abs(vy)*.46
    if(vy<.55){vy=0;vx*=.99;vz*=.99}else{vx*=.72;vz*=.72}

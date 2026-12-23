@@ -35,44 +35,62 @@ box(c,R*sin(a),y,R*cos(a),w*R/r/cos(f-a),h,d,f)
 }else box(c,r*sin(a),y,r*cos(a),w,h,d,a)}
 function beam(c,u,v,w){let l=new T.Vector3(...u),r=new T.Vector3(...v);dummy.position.lerpVectors(l,r,.5);dummy.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),r.clone().sub(l).normalize());dummy.scale.set(w,w,l.distanceTo(r));dummy.updateMatrix();(batches[c]??=[]).push(dummy.matrix.clone())}
 function texture(w,h,draw){let el=document.createElement('canvas');el.width=w;el.height=h;draw(el.getContext('2d'));let map=new T.CanvasTexture(el);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;return new T.MeshBasicMaterial({map,side:T.DoubleSide})}
+// Colours of the real park, after the photographs in the dome's 10th anniversary white paper.
+const TRACK='#c0241f',TURF='#3d8c3a',CLAY='#bf6f49',PAD='#1d2f66',PADTOP='#3a5fae'
 const field=texture(3072,3072,c=>{
 c.scale(20,20);c.translate(76.8,76.8)
 function disk(x,z,r,col){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,tau);c.fill()}
-c.fillStyle='#a2492f';c.fillRect(-80,-80,160,160)
-c.beginPath();for(let i=0;i<=360;i++){let a=i*PI/180,r=66+offset(a);c.lineTo(r*sin(a),r*cos(a))}c.closePath();c.fillStyle='#4f8b43';c.fill()
-c.save();c.clip();for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}
-for(let d of [-1,1]){c.save();c.translate(d*18,41);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('GodLights',0,0);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d*6,-1,d*3,1.7);c.restore()}
+// Red turf rings the field: a thin strip along the outfield wall, a wide band in foul ground that narrows to the poles.
+c.fillStyle=TRACK;c.fillRect(-80,-80,160,160)
+const grass=()=>{
+ c.beginPath();for(let i=0;i<=120;i++){let a=1.83+i*(tau-3.66)/120,r=68.3+offset(a);c.lineTo(r*sin(a),r*cos(a))}
+ c.lineTo(-22,35.4);c.bezierCurveTo(-12,47.5,-10,58.5,0,58.5);c.bezierCurveTo(10,58.5,12,47.5,22,35.4);c.closePath()
+}
+const mow=()=>{for(let j=-80;j<80;j+=8){c.fillStyle='#b3fd6733';c.fillRect(j,-80,4,160)}}
+grass();c.fillStyle=TURF;c.fill()
+c.save();c.clip();mow()
+for(let d of [-1,1]){c.save();c.translate(d*20.1,34.2);c.rotate(-d*PI/4);c.fillStyle='#ffffffbd';c.font='bold 1.6px Arial';c.textAlign='center';c.fillText('GodLights',d*-10.7,1.75);c.strokeStyle='white';c.lineWidth=.12;c.strokeRect(d>0?6:-9,-1,3,1.7);c.restore()}
 c.restore()
-let clay='#c8703d'
-c.beginPath();c.moveTo(-2,53);c.lineTo(-22,33);c.arc(0,32.6,27,-2.98,-.16);c.lineTo(22,33);c.lineTo(2,53);c.closePath();c.fillStyle=clay;c.fill()
-c.save();c.translate(0,31.6);c.rotate(PI/4);c.fillStyle='#44884a';c.fillRect(-12,-12,24,24);c.restore()
+// Base paths are clay strips with turf on both sides; the skin arc runs from line to line.
+let clay=CLAY
+c.beginPath();c.moveTo(0,53.2);c.lineTo(-26.4,26.8);c.arc(0,32.6,27,PI+.215,-.215);c.lineTo(0,53.2);c.closePath();c.fillStyle=clay;c.fill()
+c.save();c.beginPath();c.moveTo(0,48.6);c.lineTo(17,31.6);c.lineTo(0,14.6);c.lineTo(-17,31.6);c.closePath();c.clip();c.fillStyle=TURF;c.fillRect(-20,10,40,42);mow();c.restore()
 for(let s of [-1,1]){disk(s*19.4,31.6,4,clay);c.strokeStyle='white';c.lineWidth=.16;c.beginPath();c.moveTo(0,51);c.lineTo(s*76,-25);c.stroke();c.strokeRect(s*.4,50,s*1.2,2)}
 disk(0,12.2,4,clay);disk(0,32.6,2.8,clay);disk(0,51,4,clay);c.strokeStyle='white';c.lineWidth=.09;for(let d of [-1,1]){c.strokeRect(.45*d,50,1.22*d,1.84);c.beginPath();c.arc(21*d,47,2.45,0,tau);c.stroke()}
 c.beginPath();c.moveTo(10.35,41.95);c.lineTo(19.65,32.65);c.stroke()
 for(let i=0;i<180000;i++){c.fillStyle=i%2?'#ffffff10':'#00000014';c.fillRect(Math.random()*150-75,Math.random()*150-75,.088,.09)}
 })
 mesh(new T.PlaneGeometry(153.6,153.6),field,0,0,0).rotation.x=-PI/2
-mesh(new T.CylinderGeometry(.9,2.8,.27,48),'#b56842',0,.135,32.6)
+mesh(new T.CylinderGeometry(.9,2.8,.27,48),CLAY,0,.135,32.6)
 box('white',0,.28,32.6,.6,.03,.15)
 for(let [x,z] of [[0,51],[19.4,31.6],[-19.4,31.6],[0,12.2]])box('white',x,.05,z,.48,.1,.48,PI/4)
 const light='#ffffff',steel='#535866',dark='#20212e',wine='#861538',stone='#777886'
 materials[light]=new T.MeshBasicMaterial({color:light})
 function sign(txt,bg,fg,w,h){return texture(w,h,c=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='italic 900 '+h*.68+'px Arial';c.textAlign='center';c.fillText(txt,w/2,h*.74,w*.92)})}
-let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME','#163357','white',1024,112)
-const wallAds=[ad,sign('GodLights','#f4f5f8',wine,1024,112),sign('SKY DOME','#d9e2ef','#163357',1024,112),sign('GodLights','#861538','white',1024,112),sign('GOCHEOK','#ffffff','#163357',1024,112),sign('FIGHTING','#fac439','#163357',1024,112)]
+let ribbon=sign('GodLights',wine,'white',1024,80),ad=sign('GOCHEOK SKY DOME',PAD,'white',1024,112)
+const wallAds=[['GodLights','#ffffff'],['GOCHEOK SKY DOME','#ffd34d'],['GodLights','#ff8fae'],['SKY DOME','#ffffff'],['GOCHEOK','#9fd3ff'],['FIGHTING','#ffd34d']].map(([t,c])=>{const m=sign(t,'#0000',c,1024,112);m.transparent=true;return m})
 function panel(m,r,y,a,w,h,fit=false){let R=r+offset(a),f=face(a,r),p=mesh(new T.PlaneGeometry(w,h),m,R*sin(a),y,R*cos(a));p.rotation.y=f+PI
 // Boxes made by ring() are narrowed by R/r near the dugouts; a fitted panel gets the same width so it ends where the box ends.
 if(fit)p.scale.x=R/r/cos(f-a)}
-function height(r){return 68-.00345*r*r}
+// 67.59 m at the crown.
+function height(r){return 67.59-.00345*r*r}
 function climb(a){return .46+.22*min(1,max(0,(cos(a)+.64)*2))}
 function tier(j,a){return 2.1+(j+1)*climb(a)+(j>=14?3:0)}
+// Words picked out in white seats on the upper outfield deck, either side of the centre board.
+const GLYPH={G:'01110 10001 10000 10111 10001 10001 01110',O:'01110 10001 10001 10001 10001 10001 01110',D:'11100 10010 10001 10001 10001 10010 11100',L:'10000 10000 10000 10000 10000 10000 11111',I:'01110 00100 00100 00100 00100 00100 01110',H:'10001 10001 10001 11111 10001 10001 10001',T:'11111 00100 00100 00100 00100 00100 00100',S:'11111 10000 10000 11111 00001 00001 11111'}
+for(const k in GLYPH)GLYPH[k]=GLYPH[k].split(' ')
+function lettered(j,a){
+ const row=23-j;if(row<0||row>6)return false
+ // Two letters to a block, so the stairs fall between them.
+ const u=atan2(sin(a),-cos(a))/step,q=floor(u),word={'-3':' G','-2':'OD',1:'LI',2:'GH',3:'TS'}[q]
+ const col=floor((u-q-.5)*step*95/1.26+5.5),letter=word?.[floor(col/6)]
+ return !!GLYPH[letter]&&col>=0&&col<11&&col%6<5&&GLYPH[letter][row][col%6]==='1'
+}
 function seatColor(j,a,k){
-if(cos(a)<-.64)return ['#6996a5','#689bab','#75a8b2'][k%3]
-if(j<4&&cos(a)>.93)return ['#99512a','#b46333','#8e4728'][k%3]
-if(j<3)return '#828991'
-if(j<14&&cos(a)>.05)return ['#899198','#92989c','#808a94'][k%3]
-if(j<10)return ['#536a7e','#496175','#63788c'][k%3]
-return ['#52677b','#3c5568','#586f84'][k%3]
+if(cos(a)<-.64)return lettered(j,a)?'#eef3f4':['#6996a5','#689bab','#75a8b2'][k%3]
+// Diamond Club: burgundy seats behind the plate, 14 m from the catcher.
+if(j<4&&cos(a)>.93)return ['#6d1c2c','#7b2434','#5f1726'][k%3]
+return j<14?['#8a99a8','#95a3b1','#8092a2'][k%3]:['#73879b','#7d90a3','#697e93'][k%3]
 }
 // Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
 const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
@@ -85,9 +103,9 @@ for(let h of [1.1,4.6])arches.push([p(j,h),p(j+1,h),.42])
 arches.push([p(j,j%2?1.1:4.6),p(j+1,j%2?4.6:1.1),.26])
 if(n<9&&j%2===0)arches.push([p(j,4.6),[p(j,4.6)[0],height(hypot(p(j,4.6)[0],z+10))-4.6,z+10],.19])
 }}
-for(let [a,b,w] of arches)beam('#e7ebee',a,b,w)
+for(let [a,b,w] of arches)beam('#c9cbc8',a,b,w)
 
-const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#60616a',side:T.DoubleSide}),0,0,0)
+const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#56585a',side:T.DoubleSide}),0,0,0)
 let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*2.7,height(i*2.7)-.28)),96),new T.MeshBasicMaterial({color:'#fff5da',side:T.DoubleSide}),0,0,0)
 for(let i=-32;i<32;i++){
  let point=j=>{let a=j*PI/128,x=90*sin(a),z=51-90*cos(a);return [x,height(hypot(x,z))-3.1,z]}
@@ -131,16 +149,20 @@ for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
 const lowWall=cheerSector(floor(i/4))
 if(i%4===0&&!gap(a)&&!blind(a)&&!lowWall)for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
-if(lowWall){ring('#102955',70,.6,3.1,1.2,.4,a);ring('#fac439',70,1.25,3.1,.13,.5,a)}
-else if(i%4!==0||gap(a)||blind(a)){ring('#102955',70,1.75,3.1,3.5,.4,a);ring('#fac439',70,3.55,3.1,.13,.5,a)}
+if(lowWall){ring(PAD,70,.6,3.1,1.2,.4,a);ring(PADTOP,70,1.25,3.1,.13,.5,a)}
+else if(i%4!==0||gap(a)||blind(a)){ring(PAD,70,1.75,3.1,3.5,.4,a);ring(PADTOP,70,3.55,3.1,.13,.5,a)}
 else{ring('#123440',70,3,3.1,1,.4,a);ring(light,70,2.5,3,.08,.5,a)}
 if(i%4===2&&cos(a)<0)panel(wallAds[(i>>2)%wallAds.length],69.57,1.88,a,8.4,1.05)
 if(gap(a)||blind(a))continue
 let deck=tier(13,a)
 if(i%4){
-ring('#101d30',87,deck+1.49,3.83,2.94,.8,a)
-ring('#b2ced8',86.55,deck+1.49,3.54,1.55,.15,a)
-ring(light,86.3,deck+2.43,3.78,.1,.38,a)
+ring('#101d30',87,deck+1.2,3.83,2.36,.8,a)
+// Sixteen sky boxes behind the plate; elsewhere the concourse stays dark under the deck.
+if(min(i,144-i)<=10){
+ ring('#efe3cb',86.55,deck+1.42,3.3,1.5,.15,a);ring('#8f2435',86.45,deck+.86,3,.36,.12,a)
+ ring(light,86.3,deck+2.24,3.4,.07,.3,a);ring('#2a3140',86.4,deck+1.42,.09,1.5,.14,a)
+}else ring('#39414f',86.5,deck+1.55,3.6,.08,.12,a)
+ring('#b9b4aa',86.5,deck+2.78,3.86,.86,1.1,a)
 for(let j of [6,19]){
 let d=j===6?78.55:94.55
 ring('#e6e8eb',d,tier(j,a)+.21,d*.044,.55,.14,a)
@@ -292,58 +314,48 @@ panel(brand,96,30.2,a,25,2)
 }
 mountBoard(counts,0,85.94,15.6,12,1.5,.24)
 box('#111722',0,7.45,-74.5,24,8.4,1)
-// Left outfield screen (seen from home), modelled on the real main video board: line-up, batter card, count, hit data, diamond and line score.
+// Twin video boards, 28.3 m x 12 m each, one on either side of centre: line-up, batter card, count, hit data, diamond, line score.
 const LINEUP=[['LF','강태양',.298],['CF','한바다',.308],['3B','오세찬',.355],['DH','유나래',.292],['RF','서지후',.275],['2B','문건우',.298],['1B','백도현',.284],['C','노승우',.307],['SS','홍가람',.308]]
-const bigScreen=live(1360,840,(c,b)=>{
+const bigScreen=live(1698,720,(c,b)=>{
  const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},text=(t,x,y,size,col='white',align='left',weight='bold',w)=>{c.fillStyle=col;c.textAlign=align;c.font=weight+' '+size+'px Arial, sans-serif';c.fillText(t,x,y,w)}
- box(0,0,1360,840,'#15151d');box(0,0,1360,70,'#0d0d12')
- text('GOCHEOK',24,30,24,'#fff','left','900');text('SKY DOME',24,58,24,'#fff','left','900')
- text('GodLights',700,52,44,'#ff6f95','center','italic 900')
- text(b.clock||'--:--',1336,50,40,'#fff','right')
+ box(0,0,1698,720,'#15151d');box(0,0,1698,58,'#0d0d12')
+ text('GOCHEOK SKY DOME',24,41,30,'#fff','left','900')
+ text('GodLights',849,45,44,'#ff6f95','center','italic 900')
+ text(b.clock||'--:--',1674,44,40,'#fff','right')
  // line-up
- box(20,90,360,40,'#c4224f');text('GodLights 타순',200,120,26,'#fff','center')
- LINEUP.forEach(([pos,name,avg],i)=>{const y=134+i*46;box(20,y,360,42,i?'#262631':'#c4224f');text(i+1,36,y+31,26,'#fff','center');text(pos,84,y+31,24,'#ffb7ca','center');text(name,130,y+31,26,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),366,y+31,26,'#fff','right')})
- box(20,552,360,36,'#8b1a3b');text('오늘의 기록',200,580,24,'#fff','center')
+ LINEUP.forEach(([pos,name,avg],i)=>{const y=70+i*51;box(20,y,440,47,i?'#262631':'#c4224f');text(i+1,44,y+35,30,'#fff','center');text(pos,104,y+34,26,'#ffb7ca','center');text(name,150,y+35,31,'#fff','left');text('.'+String(round(avg*1000)).padStart(3,'0'),446,y+35,31,'#fff','right')})
  // batter card
- const g=c.createLinearGradient(400,90,760,520);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');box(400,90,360,430,'#000');c.fillStyle=g;c.fillRect(400,90,360,430)
- c.fillStyle='#ffffff30';c.beginPath();c.arc(580,290,70,0,tau);c.fill();c.beginPath();c.ellipse(580,470,130,110,0,PI,tau);c.fill()
- text('No. '+(b.who?.num??'-'),416,128,32,'#fff');text(b.who?.name||'플레이어',416,172,48,'#fff','left','900',330)
- box(400,520,360,34,'#0d0d12');text('타자',580,545,22,'#ffb7ca','center')
+ const g=c.createLinearGradient(480,70,960,530);g.addColorStop(0,'#6b1030');g.addColorStop(1,'#d0305f');c.fillStyle=g;c.fillRect(480,70,480,455)
+ c.save();c.beginPath();c.rect(480,70,480,455);c.clip();c.fillStyle='#ffffff30';c.beginPath();c.arc(720,310,78,0,tau);c.fill();c.beginPath();c.ellipse(720,525,150,120,0,PI,tau);c.fill();c.restore()
+ text('No. '+(b.who?.num??'-'),502,118,38,'#fff');text(b.who?.name||'플레이어',502,180,58,'#fff','left','900',430)
  // count
  const cnt=b.count||[0,0],outs=b.m?b.m.outs:0
- const row=[['B',cnt[0],'#9be15d'],['S',cnt[1],'#ffd34d'],['O',outs,'#ff5a5a']]
- row.forEach(([l,n,col],i)=>{const y=90+i*108;box(780,y,200,98,'#262631');text(l,810,y+66,48,'#fff','center');text(n,900,y+74,76,col,'center','900')})
+ ;[['B',cnt[0],'#9be15d',3],['S',cnt[1],'#ffd34d',2],['O',outs,'#ff5a5a',2]].forEach(([l,n,col,max],i)=>{const y=70+i*98
+  box(980,y,300,90,'#262631');text(l,1020,y+64,54,'#fff','center')
+  for(let k=0;k<max;k++){c.fillStyle=k<n?col:'#474753';c.beginPath();c.arc(1090+k*68,y+45,25,0,tau);c.fill()}})
  // hit data
- box(780,420,200,134,'#262631');text('타구속도',880,452,22,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',880,492,38,'#fff','center');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',880,534,24,'#fff','center')
+ box(980,364,300,161,'#262631');text('타구속도  km/h',1130,398,26,'#ffb7ca','center');text(b.hit?b.hit.kmh:'-',1130,456,58,'#fff','center','900');text(b.hit?b.hit.deg+'°  '+b.hit.m+' m':'발사각 · 비거리',1130,506,32,'#fff','center')
  // diamond
- box(1000,90,340,464,'#1d1d27')
- const cx=1170,cy=360,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
- c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.stroke()
- for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],14,0,tau);c.fill()}
- c.fillStyle='#fff';c.fillRect(cx-12,cy+d-12,24,24)
- for(const [l,x,y] of [['CF',cx,130],['LF',1050,190],['RF',1290,190],['SS',1105,250],['2B',1235,250],['3B',1050,380],['1B',1295,380],['P',cx,372],['C',cx,cy+d+50]])text(l,x,y,24,'#bbbec9','center')
- text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),1170,530,26,'#fff','center')
- if(b.hr)homerPanel(c,20,90,1320,500,b.hr)
+ box(1300,70,378,455,'#1c5a31')
+ const cx=1489,cy=292,d=112,bag={H:[cx,cy+d],1:[cx+d,cy],2:[cx,cy-d],3:[cx-d,cy]}
+ c.strokeStyle='#fff';c.lineWidth=6;c.fillStyle='#b9683f';c.beginPath();c.moveTo(...bag.H);c.lineTo(...bag[1]);c.lineTo(...bag[2]);c.lineTo(...bag[3]);c.closePath();c.fill();c.stroke()
+ for(const k of [1,2,3]){c.fillStyle=b.m&&b.m.bags.includes(k)?'#ffd34d':'#fff';c.beginPath();c.arc(...bag[k],19,0,tau);c.fill()}
+ c.fillStyle='#fff';c.fillRect(cx-13,cy+d-13,26,26)
+ text(b.mode==='multi'?'멀티 · '+b.code:(b.m?round(b.m.inning)+'회 '+(b.m.home?'말':'초'):'경기 대기'),cx,494,38,'#fff','center','bold',350)
  // line score
- box(20,610,1320,40,'#262631')
+ box(20,540,1658,40,'#262631')
  const L=b.m?.line||[]
- const cols=[...Array(9).keys()],x0=360,cw=82
- text('TEAM',36,640,24,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,640,24,'#ffb7ca','center'));text('R',x0+9*cw+50,640,24,'#ffb7ca','center')
- ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=654+i*50;box(20,y,1320,46,i?'#c4224f':'#262631');text(nm,36,y+34,28,'#fff')
-  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+34,28,'#fff','center')})
-  text(b.m?b.m.runs[t]:'0',x0+9*cw+50,y+34,32,'#ffd34d','center')})
- // ad band
- box(0,770,1360,70,'#5fc3dc');text('GodLights  ·  GOCHEOK SKY DOME',680,822,40,'#10294d','center','900')
+ const cols=[...Array(9).keys()],x0=440,cw=118
+ text('TEAM',44,571,30,'#ffb7ca');cols.forEach(k=>text(k+1,x0+k*cw+cw/2,571,30,'#ffb7ca','center'));text('R',x0+9*cw+84,571,30,'#ffb7ca','center')
+ ;[['AWAY AI',0],['GodLights',1]].forEach(([nm,t],i)=>{const y=584+i*64;box(20,y,1658,60,i?'#c4224f':'#262631');text(nm,44,y+44,40,'#fff')
+  cols.forEach(k=>{const on=b.m&&(k<b.m.inning-1||k===b.m.inning-1&&(t===0||b.m.home));text(on?L[k][t]:'-',x0+k*cw+cw/2,y+44,40,'#fff','center')})
+  text(b.m?b.m.runs[t]:'0',x0+9*cw+84,y+46,46,'#ffd34d','center')})
+ if(b.hr)homerPanel(c,0,58,1698,482,b.hr)
 })
-let wing=live(960,580,(c,b)=>{
-let g=c.createLinearGradient(0,0,960,400);g.addColorStop(0,'#251226');g.addColorStop(.6,'#a00642');g.addColorStop(1,'#36102f');c.fillStyle=g;c.fillRect(0,0,960,580)
-c.fillStyle='#eb3b70';c.fillRect(0,0,960,68);c.fillStyle='white';c.textAlign='center';c.font='bold 37px Arial';c.fillText('WELCOME TO GODLIGHTS',480,48);c.font='italic 900 128px Arial';c.fillText('GodLights',480,280)
-c.font='bold 49px sans-serif';c.fillText('고척 스카이돔, GodLights',480,396);c.fillStyle='#6cc6dd';c.fillRect(0,452,960,128);c.fillStyle='#112750';c.fillText('GOCHEOK SKY DOME',480,534)
-if(b.hr)homerPanel(c,0,68,960,384,b.hr)})
 let banners=sign('GodLights','#f9fafc',wine,420,128)
 for(let s of [-1,1]){
 let a=2.17*s
-mountBoard(s<0?bigScreen:wing,a,84,18,34,21,1)
+mountBoard(bigScreen,a,84,17,28.3,12,1)
 for(let j=0;j<3;j++){
 let t=s*(1.66+j*.06)
 ring(j%2?wine:'#e6e6df',87,21,4.8,17,.35,t)
@@ -2209,7 +2221,7 @@ $('#allSeats').onclick=away
 function seats(){
 popup('좌석 체험')
 button(article,'3루 원정석 투어  ·  8개 시점',away,true)
-for(let [name,a,r] of [['포수 뒤 · 테이블석',.036,74],['1루 · 응원석',1.14,81],['3루 · 응원석',-1.14,81],['1루 상단 · 전경',.96,97],['3루 상단 · 전경',-.96,97],['내야 · 3층',.44,91],['내야 · 4층',-.26,98],['중앙 상단 · 홈 정면',.017,100],['외야 · 우중간',2.52,80]]){
+for(let [name,a,r] of [['포수 뒤 · 다이아몬드클럽',.036,74],['1루 · 응원석',1.14,81],['3루 · 응원석',-1.14,81],['1루 상단 · 전경',.96,97],['3루 상단 · 전경',-.96,97],['내야 · 3층',.44,91],['내야 · 4층',-.26,98],['중앙 상단 · 홈 정면',.017,100],['외야 · 우중간',2.52,80]]){
 button(article,name,()=>{x=(r+offset(a))*sin(a);z=(r+offset(a))*cos(a);v=0;sit=false;action();yaw=atan2(x,z-18);pitch=-atan2(y+1,hypot(x,z-18));if(r===97){yaw=atan2(x,z-16);pitch=-.255}if(r===100){x=0;z=r+offset(0);yaw=0;pitch=-.264};mode('play')})}
 button(article,'돌아가기',close)
 }
@@ -3329,11 +3341,11 @@ poly('#fff3d7',...circle(43,61));for(let r=5;r<=105;r+=4)line('#303442',1.6,...c
 for(let [a,b,w] of arches)line('#abb1b9',max(1,w*F/max(48,project(...a)[2])),a,b)
 for(let [a,r,h] of hanging)poly('#151823',point(a-.017,r,h),point(a+.017,r,h),point(a+.017,r,h-.5),point(a-.017,r,h-.5))
 function outline(r){return Array.from({length:181},(_,i)=>{let a=i*tau/180;return point(a,r+offset(a),0)})}
-poly('#9b3042',...outline(73));poly('#4f8b43',...outline(66))
+poly(TRACK,...outline(73));poly(TURF,...Array.from({length:91},(_,i)=>{let a=1.83+i*(tau-3.66)/90;return point(a,68.3+offset(a),0)}),[-22,0,35.4],[-12.6,0,48],[-6,0,57],[0,0,58.5],[6,0,57],[12.6,0,48],[22,0,35.4])
 c.save();c.clip()
 for(let j=-72;j<72;j+=8)poly('#5b974a',[j,0,75],[j+4,0,75],[j+4,0,-75],[j,0,-75])
 c.restore()
-poly('#bd7146',[-2,0,53],[-22,0,33],...Array.from({length:33},(_,i)=>[27*sin(i*.088-1.408),0,32.6-27*cos(i*.088-1.408)]),[22,0,33],[2,0,53])
+poly(CLAY,[0,0,53.2],[-26.4,0,26.8],...Array.from({length:33},(_,i)=>[27*sin(i*.088-1.408),0,32.6-27*cos(i*.088-1.408)]),[26.4,0,26.8],[0,0,53.2])
 poly('#48874c',[0,0,48],[16.5,0,31.6],[0,0,15],[-16.5,0,31.6])
 for(let s of [-1,1])line('white',2,[0,0,51],[s*70,0,-19])
 for(let [x,z,r] of [[0,32.6,2.8],[0,51,3],[19.4,31.6,1],[-19.4,31.6,1],[0,12.2,1]]){poly('#c27b50',...circle(r,0).map(([u,h,v])=>[u,0,z+v]).map(([u,h,v])=>[x+u,h,v]));poly('white',[x-.35,0,z],[x,0,z+.35],[x+.35,0,z],[x,0,z-.35])}
@@ -3356,10 +3368,10 @@ strip(a,b,r+.55,h,r-.55,h-.4,'#8a8790')
 strip(a+.012,b-.012,r,h-.2,r,h+.73,seatColor(j,t,i+j))
 strip(a-.009,a+.009,r-.55,h-.55,r+.55,h,'#a09c97');strip(a-.009,a+.009,r-.49,h-.48,r-.39,h-.44,'#ff773c');line('#233140',1,point(a+.012,r+offset(a),h+.68),point(b-.012,r+offset(b),h+.68))
 let p=project(...point(t,r+offset(t),h));if(p[2]>-2&&p[2]<32&&abs(p[0])<15+p[2]*W/(2*F))for(let k=0;k<19;k++){let u=a+.012+(step-.024)*k/19;strip(u,u+.007,r,h+.04,r,h+.79,seatColor(j,t,k));strip(u,u+.007,r,h+.75,r,h+.8,'#8a97a4')}
-if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+1,86,d+2.3,'#90adc6');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
+if(j==14){let d=tier(13,t);strip(a+.014,b-.014,86,d,86,d+3,'#1c2b40');strip(a+.016,b-.016,86,d+.7,86,d+2.2,cos(t)>.9?'#efe3cb':'#39414f');strip(a+.014,b-.014,86,d+2.35,86,d+3.2,'#b9b4aa');if(!near&&cos(t)<.25)image(ribbon,t,86,d+.5,12,.9)}
 if(j==7||j==20)strip(a+.013,b-.013,r,h-.5,r,h+.1,'#d6dfe3')
 }
-if(!near){strip(a,b,70,0,70,3.5,'#132857');strip(a+.019,b-.019,70,3.5,70,3.64,'#fec04d');if(cos(t)<0)image(ad,t,70,1.8,8,1)}
+if(!near){strip(a,b,70,0,70,3.5,PAD);strip(a+.019,b-.019,70,3.5,70,3.64,PADTOP);if(cos(t)<0)image(ad,t,70,1.8,8,1)}
 }
 for(let s of [-1,1]){
 for(let r of [.45,1.67])line('white',1,[s*r,0,50],[s*r,0,51.84])
