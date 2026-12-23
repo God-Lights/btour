@@ -2595,7 +2595,7 @@ function playerLabel(row){
 // Login starts only from the button, never automatically, even when GL Account is already signed in.
 let glUser=null
 function logoutGame(){
- sessionKey='';++requestSeq;close()
+ sessionKey=soloName='';soloLast=null;++requestSeq;close()
 }
 function glLogin(note){
  popup('멀티플레이 로그인','<b class="gold">GL Account로 로그인하세요</b><p>멀티플레이는 GL Account 계정과 프로필로 입장해요. GL에 이미 로그인되어 있어도 이 버튼을 눌러야 로그인돼요.</p><b id="err"></b>')
@@ -2784,62 +2784,154 @@ async function logoutMulti(){
  close()
  fetch('/api/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}',keepalive:true}).catch(()=>{})
 }
-function loginSolo(){loginPlayer()}
+// ---- Solo game, run at a school event: one device, one student after another ----
+// A finished game is kept on this device first and sent afterwards, so a dropped connection never loses a record.
+let soloName='',soloLast=null,soloNote='',syncing=null
+const stored=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage[k]||'null');localStorage[k]=JSON.stringify(v)}catch{}return v??null}
+let queueCopy=[]
+const queue=()=>stored('gocheokQueue')||queueCopy
+const setQueue=list=>{queueCopy=list;stored('gocheokQueue',list)}
+const soloBoards=stored('gocheokBoards')||{},known={}
+const boardKind=(both=combined)=>both?'total':'bat'
+const gameScore=g=>g.combined?totalParts(g.swings).reduce((a,b)=>a+b):g.swings.reduce((a,n)=>a+hitPoints(n),0)
+async function soloPost(body){
+ const res=await fetch('/api/solo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)})
+ if(!res.ok)throw Object.assign(Error('solo'),{status:res.status})
+ const d=await res.json(),kind=boardKind(body.combined)
+ soloBoards[kind]=d.rows;stored('gocheokBoards',soloBoards)
+ if(body.key)known[body.key]={player:d.player,...known[body.key],[kind]:{best:d.best,rank:d.rank}}
+ return d
+}
+const why=e=>e.status===401||e.status===403?'관리자 로그인이 풀렸어요. 기록은 이 기기에 보관돼요.':'인터넷 연결이 안 돼요. 그대로 도전할 수 있고, 기록은 연결되면 저장돼요.'
+// Send what is waiting. Returns the error that stopped it, or null once everything is saved.
+function syncSolo(){
+ return syncing??=(async()=>{
+  // Yield first: with nothing to send this would finish before `syncing` is even set, and stay set.
+  await null
+  try{
+   for(const g of queue().filter(g=>!g.bad)){
+    try{
+     await soloPost({op:'record',key:g.key,nickname:g.nickname,combined:g.combined,swings:g.swings,at:g.at})
+     setQueue(queue().filter(q=>q.id!==g.id))
+    }catch(e){
+     if(e.status!==400)return e
+     setQueue(queue().map(q=>q.id===g.id?{...q,bad:true}:q))
+    }
+   }
+   return null
+  }finally{syncing=null}
+ })()
+}
+// The ranking with the games that are still waiting on this device mixed in.
+function soloRows(both){
+ const rows=(soloBoards[boardKind(both)]||[]).map(r=>({...r}))
+ for(const g of queue())if(g.combined===both){
+  const id=known[g.key]?.player||'#'+g.key.slice(0,7),best=gameScore(g),row=rows.find(r=>r.player===id)
+  if(!row)rows.push({player:id,nickname:g.nickname,best})
+  else if(best>row.best)row.best=best
+ }
+ return rows.sort((a,b)=>b.best-a.best).slice(0,20)
+}
+const myRow=row=>row.player===known[sessionKey]?.player||row.player==='#'+sessionKey.slice(0,7)
+const places=rows=>rows.map(r=>1+rows.filter(o=>o.best>r.best).length)
+function loginSolo(){sessionKey?soloHome():loginPlayer()}
+function nextPlayer(){sessionKey=soloName='';soloLast=null;soloNote='';loginPlayer()}
 function loginPlayer(){
- if(sessionKey)return ranking('login')
- popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 처음에는 가입되고 다음부터 같은 브라우저에서 로그인됩니다.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 기기에서만 처리해요. 브라우저 데이터를 지우면 기존 기록에 접근할 수 없어요.</p><b id="err"></b>')
- button(article,'가입 / 로그인',async e=>{
+ ++requestSeq
+ popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 바로 도전할 수 있어요.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 저장하지 않아요. 같은 기기에서 해야 같은 사람으로 기록돼요.</p><b id="err"></b>')
+ const enter=async()=>{
   const num=$('#student').value,name=$('#studentName').value.normalize().trim().replace(/\s+/g,'')
   if(!/^\d{5}$/.test(num)||!/^\p{L}{1,24}$/u.test(name))return $('#err').textContent='학번 5자리와 이름을 확인하세요.'
   // The ranking shows the name itself, cut to the length the board holds.
   const nickname=[...name].slice(0,10).join('')
   if(!validNickname(nickname))return $('#err').textContent='이름은 한글이나 영문으로 입력하세요.'
-  e.currentTarget.disabled=true
   try{
    const device=localStorage.gocheokDevice ||= crypto.randomUUID()
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device+'|'+num+'|'+name))
    if(modal.hidden||!$('#student'))return
    sessionKey=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
-   ranking('login',{nickname})
-  }catch{sessionKey='';loginPlayer();$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
- },true)
- button(article,'뒤로',close)
-}
-async function ranking(op,data={}){
- const seq=++requestSeq
- popup('솔로 게임',op==='finish'?'기록 저장 중…':'연결 중…')
- try{
-  const res=await fetch('/api/solo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:sessionKey,combined,op,...data}),signal:AbortSignal.timeout(12000)})
-  const d=await res.json()
-  if(seq!==requestSeq||modal.hidden)return
-  if(res.status===409){popup('저장 상태 확인','이미 제출했거나 도전 시간이 만료되었습니다. 최고 기록을 확인하세요.');button(article,'기록 확인',loginSolo,true);return}
-  if(!res.ok)throw Error()
-  if(op==='begin')return beginChallenge(combined?'종합':'bat',d.ticket)
-  const parts=combined&&data.swings?totalParts(data.swings):null
-  const score=parts?parts.reduce((a,b)=>a+b):data.swings?.reduce((a,n)=>a+hitPoints(n),0)
-  popup('솔로 게임','<div class="record"><small>PLAYER · '+playerLabel(d)+'</small><h3>'+(score!=null?'이번 경기 '+score+'점'+(combined?' · '+grade(score):''):op==='remove'?'기록 삭제 완료':combined?'종합 챌린지':'10구 타격 챌린지')+'</h3>'+(d.rank?'최고 '+d.best+'점　·　공동 순위 포함 '+d.rank+'위':'아직 기록이 없어요')+'</div><p class="note">'+(parts?'타격 '+parts[0]+' / 주루 '+parts[1]+' / 수비 '+parts[2]+'점<br>':'')+(combined?'좌클릭 또는 B로 타격 5회 · 신호 후 R로 도루, 홈 쇄도, 태그업 · F로 수비 2회<br>홈런 100 / 3루타 90 / 2루타 75 / 안타 60 / 범타 10 / 삼진 0점<br>주루와 수비는 성공 시 각 100점입니다.<br>S 900 · A 800 · B 700 · C 600 · D 500 · 그 미만 F':'자동 투구 10번 · 타이밍에 맞춰 좌클릭, B 또는 스윙 버튼을 누르세요. 한 공에 한 번만 스윙할 수 있어요.<br>홈런 100점 · 장타 60점 · 안타 30점')+'</p>')
-  button(article,combined?'종합 도전 시작':'10구 도전 시작',()=>ranking('begin'),true)
-  button(article,'랭킹 보기',()=>{
-   let prev=-1,place=0
-   popup((combined?'종합':'타격')+' 랭킹 · TOP 20','<div class="board">'+(d.rows.map((row,i)=>{
-    if(prev!==row.best){place=i+1;prev=row.best}
-    return '<div class="'+(row.player===d.player?'gold':'')+'"><b>'+place+'</b><div class="rankName">'+playerLabel(row)+(row.player===d.player?' (나)':'')+(row.nickname?'<small>#'+row.player+'</small>':'')+'</div><strong>'+row.best+' 점</strong></div>'
-   }).join('')||'첫 기록에 도전하세요.')+'</div>')
-   button(article,'돌아가기',loginSolo)
-  })
-  button(article,combined?'기존 10구 타격 · 랭킹':'종합 챌린지 · 랭킹',()=>{combined=!combined;ranking('login')})
-  if(d.rank)button(article,'내 랭킹 기록 삭제',()=>{
-   popup('내 기록 삭제','최고점 '+d.best+'점이 랭킹에서 삭제됩니다. 복구할 수 없어요.')
-   button(article,'취소',loginSolo,true);button(article,'삭제하기',()=>ranking('remove'))
-  })
-  button(article,'로그아웃',logoutGame)
-  button(article,'메인 화면',close)
- }catch{
-  if(seq!==requestSeq||modal.hidden)return
-  popup('연결 실패','서버 연결을 확인하고 다시 시도하세요.')
-  button(article,'다시 시도',()=>ranking(op,data),true);button(article,'메인 화면',logoutGame)
+   soloName=nickname;soloLast=null
+   soloHome()
+  }catch{sessionKey='';$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
  }
+ $('#student').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#studentName').focus()}}
+ $('#studentName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)enter()}}
+ button(article,'입장',enter,true)
+ button(article,'순위 화면',()=>openBoard())
+ button(article,'뒤로',close)
+ $('#student').focus()
 }
+function finishSolo(swings){
+ const g={id:crypto.randomUUID(),key:sessionKey,nickname:soloName,combined,swings,at:Date.now()}
+ setQueue([...queue(),g]);soloLast=g
+ soloHome()
+}
+// Shown at once from what the device knows, then again when the server has answered.
+async function soloHome(){
+ const seq=++requestSeq,key=sessionKey
+ soloNote='';drawSolo()
+ let error=await syncSolo()
+ if(!error)try{await soloPost({op:'login',key,combined,nickname:soloName})}catch(e){error=e}
+ if(seq!==requestSeq||modal.hidden)return
+ soloNote=error?why(error):'';drawSolo(error)
+}
+function drawSolo(error){
+ const last=soloLast?.combined===combined?soloLast:null,score=last&&gameScore(last),parts=last&&combined?totalParts(last.swings):null
+ const rows=soloRows(combined),at=rows.findIndex(myRow),mine=known[sessionKey]?.[boardKind()]
+ const best=at>=0?rows[at].best:mine?.best,rank=at>=0?places(rows)[at]:mine?.rank
+ popup('솔로 게임','<div class="record"><small>PLAYER · '+soloName+'</small><h3>'+(last?'이번 경기 '+score+'점'+(combined?' · '+grade(score):''):combined?'종합 챌린지':'10구 타격 챌린지')+'</h3>'+(best!=null?'최고 '+best+'점　·　공동 순위 포함 '+rank+'위':'아직 기록이 없어요')+'</div><p class="note">'+(parts?'타격 '+parts[0]+' / 500　·　주루 '+parts[1]+' / 300　·　수비 '+parts[2]+' / 200':combined?'타격 500점 · 주루 300점 · 수비 200점':'10구 타격')+'</p>'+(soloNote?'<b class="gold" role="status">'+soloNote+'</b>':''))
+ const again=()=>beginChallenge(combined?'종합':'bat')
+ if(last){button(article,'다음 사람',nextPlayer,true);button(article,'한 번 더 도전',again)}
+ else button(article,combined?'종합 도전 시작':'10구 도전 시작',again,true)
+ button(article,'순위 화면',()=>openBoard())
+ if(error?.status===401||error?.status===403)button(article,'관리자 다시 로그인',()=>glLogin())
+ button(article,combined?'10구 타격으로 바꾸기':'종합 챌린지로 바꾸기',()=>{combined=!combined;soloHome()})
+ if(best!=null)button(article,'내 랭킹 기록 삭제',()=>{
+  popup('내 기록 삭제','최고점 '+best+'점이 랭킹에서 삭제됩니다. 복구할 수 없어요.')
+  button(article,'취소',loginSolo,true);button(article,'삭제하기',removeSolo)
+ })
+ if(!last)button(article,'다음 사람',nextPlayer)
+ button(article,'메인 화면',logoutGame)
+}
+async function removeSolo(){
+ const seq=++requestSeq,both=combined,key=sessionKey
+ popup('솔로 게임','삭제하는 중…')
+ let error=null
+ try{
+  await syncing
+  await soloPost({op:'login',key,combined:both,nickname:soloName})
+  await soloPost({op:'remove',key,combined:both})
+  setQueue(queue().filter(g=>g.key!==key||g.combined!==both));soloLast=null
+ }catch(e){error=e}
+ if(seq!==requestSeq||modal.hidden)return
+ soloNote=error?'삭제하지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.':'';drawSolo()
+}
+// ---- Ranking for the big screen: here, or in a second window on a projector (/#board) ----
+const boardEl=$('#soloBoard');let boardTimer=0,boardError=null,boardOpen=false
+function drawBoard(){
+ const rows=soloRows(combined).slice(0,10),rank=places(rows),waiting=queue().length
+ $('#boardTitle').textContent=combined?'종합 챌린지 순위':'10구 타격 순위'
+ $('#boardRows').innerHTML=rows.map((r,i)=>'<li'+(rank[i]===1?' class="first"':'')+'><b>'+rank[i]+'</b><span>'+playerLabel(r)+'</span><strong>'+r.best+'</strong></li>').join('')||'<li class="none">첫 기록에 도전하세요</li>'
+ $('#boardNote').textContent=waiting?'저장 대기 '+waiting+'건':boardError?'연결이 끊겨 마지막 순위를 보여 주고 있어요':''
+}
+async function refreshBoard(){
+ clearTimeout(boardTimer)
+ boardError=await syncSolo()
+ const both=combined
+ if(!boardError)try{await soloPost({op:'board',combined:both})}catch(e){boardError=e}
+ if(!boardOpen)return
+ drawBoard();clearTimeout(boardTimer);boardTimer=setTimeout(refreshBoard,5000)
+}
+function openBoard(){unlock();boardOpen=true;boardEl.hidden=false;drawBoard();refreshBoard();$('#boardClose').focus()}
+function closeBoard(){clearTimeout(boardTimer);boardOpen=false;boardEl.hidden=true;if(location.hash==='#board')history.replaceState(null,'','/')}
+$('#boardClose').onclick=closeBoard
+$('#boardMode').onclick=()=>{combined=!combined;if(sessionKey)soloLast=null;drawBoard();refreshBoard()}
+$('#boardWindow').onclick=()=>window.open('/#board','btourBoard','popup,width=1280,height=720')
+window.addEventListener('keydown',e=>{if(!boardOpen)return;e.stopImmediatePropagation();if(e.code==='Escape'){e.preventDefault();closeBoard()}},true)
+// Another window of this browser may have finished a game.
+window.addEventListener('storage',e=>{if((e.key==='gocheokQueue'||e.key==='gocheokBoards')&&boardOpen){Object.assign(soloBoards,stored('gocheokBoards'));drawBoard()}})
+window.addEventListener('online',()=>{if(queue().length)syncSolo()})
+setInterval(()=>{if(queue().some(g=>!g.bad)&&!soloBtn.hidden)syncSolo()},20000)
 function grade(s){return s>=900?'S':s>=800?'A':s>=700?'B':s>=600?'C':s>=500?'D':'F'}
 let watching=null
 function watchGame(code){
@@ -3113,9 +3205,9 @@ function fieldMenu(){
  for(const s of ['땅볼','뜬공','랜덤'])button(article,s+' 연습',()=>beginChallenge(s),s==='랜덤')
  button(article,'뒤로',close)
 }
-function beginChallenge(kind,ticket){
+function beginChallenge(kind){
  start()
- challenge={kind,ticket,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
+ challenge={kind,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
  hud.className=challenge.bat?'training batting':'training fielding'
  nextBall()
 }
@@ -3251,7 +3343,7 @@ function trainingStep(dt){
    if(c.match){if(c.match.over)return finishMatch(c.match);nextBall();return}
    if(c.n<((c.combo||c.bat)?10:5)){nextBall();return}
    endChallenge()
-   if(c.bat||c.combo)ranking('finish',{ticket:c.ticket,swings:c.swings})
+   if(c.bat||c.combo)finishSolo(c.swings)
    else{
     popup('수비 연습 결과',c.kind+' · 5회 중 '+c.score+'회 성공')
     button(article,'다시 도전',()=>beginChallenge(c.kind),true);button(article,'종목 선택',fieldMenu);button(article,'메인 화면',close)
@@ -3421,7 +3513,10 @@ hud.addEventListener('touchend',e=>{
  }
 },{passive:false})
 let last=0,frames=0,mark=0
-function loop(t){requestAnimationFrame(loop);refreshBoards(t)
+function loop(t){requestAnimationFrame(loop)
+ // Nothing is drawn behind the big ranking screen.
+ if(boardOpen){last=mark=t;frames=0;return}
+ refreshBoards(t)
  if(beatStart!==null&&taps.length&&performance.now()-taps[taps.length-1]>1800)selectAim(choice)
  if(t>bannerUntil)$('#callout').hidden=true
  if(t-last<(mobile||cfg.eco?32:15))return
@@ -3598,7 +3693,10 @@ setInterval(checkUpdate,180000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()})
 checkUpdate()
 // Whether the browser is already signed in decides only if the solo button is shown. It never starts a login.
-fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(applyAdmin).catch(()=>{})
+fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{
+ applyAdmin(me);stored('gocheokAdmin',!!me?.admin)
+ if(me?.admin&&location.hash==='#board')openBoard()
+}).catch(()=>{if(stored('gocheokAdmin'))applyAdmin({admin:true})})
 setInterval(reportVisit,45000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)reportVisit()})
 reportVisit()

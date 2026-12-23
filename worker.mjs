@@ -207,13 +207,23 @@ async function socket(req,env,url){
  return new Response(null,{status:101,webSocket:res.webSocket,headers:{'Sec-WebSocket-Protocol':'gl-v1'}})
 }
 
+// Points for the ten swings and plays of one game, or null when the list is not valid.
+function soloScore(swings,combined){
+ if(!Array.isArray(swings)||swings.length!==10||!swings.every(n=>n===null||Number.isInteger(n)&&Math.abs(n)<=1500))return null
+ if(combined!==true)return swings.reduce((a,n)=>a+hitPoints(n),0)
+ return swings.slice(5).every(n=>n===0||n===1)?totalParts(swings).reduce((a,b)=>a+b):null
+}
 async function soloAPI(req,db){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return reply({},405)
- const {key,op,ticket,swings,combined=false,nickname}=await req.json().catch(()=>null)||{}
+ const {key,op,ticket,swings,combined=false,nickname,at}=await req.json().catch(()=>null)||{}
+ const table=combined===true?'combined':'solo'
+ const top=async()=>(await db.prepare(`SELECT player,best,nickname FROM ${table} LEFT JOIN display_names USING(owner) WHERE best IS NOT NULL ORDER BY best DESC,achieved,player LIMIT ?`).bind(20).all()).results
+ // The big ranking screen has no player of its own.
+ if(op==='board'&&key===undefined)return reply({rows:await top()})
  if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key))return reply({},400)
  const owner=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),x=>x.toString(16).padStart(2,'0')).join('')
  const q=(s,...a)=>db.prepare(combined===true?s.replace(/\bsolo\b/g,"combined"):s).bind(...a),now=Date.now()
- if(op==='login'&&nickname!==undefined){
+ if((op==='login'||op==='record')&&nickname!==undefined){
   if(!validNickname(nickname))return reply({},400)
   await q('INSERT INTO display_names(owner,nickname) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET nickname=excluded.nickname',owner,nickname).run()
  }
@@ -223,10 +233,16 @@ async function soloAPI(req,db){
   const id=crypto.randomUUID()
   const r=await q('UPDATE solo SET ticket=?,started=? WHERE owner=?',id,now,owner).run()
   return r.meta.changes?reply({ticket:id}):reply({},403)
+ }else if(op==='record'){
+  // A game kept on the administrator's device, maybe while offline. Sending the same one twice changes nothing.
+  const score=soloScore(swings,combined)
+  if(score===null||!Number.isInteger(at))return reply({},400)
+  const played=Math.min(now,Math.max(now-7*86400000,at))
+  await q('INSERT OR IGNORE INTO solo(owner,player) VALUES(?,?)',owner,crypto.randomUUID().slice(0,8).toUpperCase()).run()
+  await q('UPDATE solo SET best=?,achieved=? WHERE owner=? AND (best IS NULL OR best<?)',score,played,owner,score).run()
  }else if(op==='finish'){
-  if(typeof ticket!=='string'||!Array.isArray(swings)||swings.length!==10||!swings.every(n=>n===null||Number.isInteger(n)&&Math.abs(n)<=1500))return reply({},400)
-  if(combined===true&&!swings.slice(5).every(n=>n===0||n===1))return reply({},400)
-  const score=combined===true?totalParts(swings).reduce((a,b)=>a+b):swings.reduce((a,n)=>a+hitPoints(n),0)
+  const score=soloScore(swings,combined)
+  if(typeof ticket!=='string'||score===null)return reply({},400)
   const r=await q(`UPDATE solo SET ticket=NULL, started=NULL,
     achieved=CASE WHEN best IS NULL OR best<? THEN ? ELSE achieved END,
     best=max(coalesce(best,0),?)
@@ -237,7 +253,6 @@ async function soloAPI(req,db){
  }else if(op!=='board')return reply({},400)
  const me=await q('SELECT player,best,nickname FROM solo LEFT JOIN display_names USING(owner) WHERE owner=?',owner).first()
  if(!me)return reply({},403)
- const {results}=await q('SELECT player,best,nickname FROM solo LEFT JOIN display_names USING(owner) WHERE best IS NOT NULL ORDER BY best DESC,achieved,player LIMIT ?',20).all()
  const rank=me.best===null?null:(await q('SELECT count(*)+1 AS n FROM solo WHERE best>?',me.best).first()).n
- return reply({...me,rank,rows:results})
+ return reply({...me,rank,rows:await top()})
 }
