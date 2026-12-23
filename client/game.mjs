@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,BALL,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
 import {LEVELS,localSocket} from './ai.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -588,7 +588,7 @@ let a=atan2(x,z),r=hypot(x,z)-offset(a)
 if(r<71.5||r>=85.5&&r<88.5||r>100.49)return
 if(abs(a-round(a/step)*step)*r<1.4)a=round(a/step)*step+1.52/r
 r=min(100,round(r))+offset(a);x=r*sin(a);z=r*cos(a);yaw=a;pitch=-.26;third=false;sit=true;y=terrain(x,z,false);v=0}
-const ball=mesh(new T.SphereGeometry(.105,20,14),new T.MeshBasicMaterial({color:0xfff9dc}),0,0,0)
+const ball=mesh(new T.SphereGeometry(BALL,20,14),new T.MeshBasicMaterial({color:0xfff9dc}),0,0,0)
 for(let a of [-.48,.48]){
  let seam=mesh(new T.TorusGeometry(.094,.005,5,32),'#bd1740',a*.104,0,0,ball)
  seam.rotation.y=PI/2
@@ -681,7 +681,7 @@ function toggleLoft(){
 }
 $('#loft').onclick=toggleLoft
 function ruleGuide(){
- popup('경기 규칙','<p>경기와 주루는 항상 1인칭입니다. 직접 달릴 때는 시선을 따라 이동 방향이 바뀝니다. 관중석·복도·관람 투어에서만 V로 시점을 전환할 수 있습니다.</p><p>베이스에 멈춰 3초가 지나면 주루가 종료됩니다. R로 계속 진루하거나 X로 직접 종료하세요. 홈런은 홈까지 돌아야 합니다.</p><p>베이스 판정은 일반 90cm, 슬라이딩 1.2m입니다. 싱글 수비에서 태그를 피하려고 주로를 3피트 이상 벗어나거나 1루 송구를 방해하면 아웃입니다.</p><p>파울선 위는 페어입니다. 파울 뜬공도 떨어지기 전에 잡으면 아웃입니다. H 또는 타석의 타구 버튼으로 기본, 높은 타구, 번트를 고르세요.</p><p>가상 고척돔에서는 홈에서 90m 지점의 노란 경계 너머 페어 천장을 맞히면 홈런입니다. 안쪽에서 철골에 끼면 인정 2루타, 튕겨 나오면 인플레이입니다. 파울 지역 천장에 맞은 공은 포구하지 못하면 파울입니다.</p><p>가상 구장에 맞춰 단순화한 연습 규칙입니다.</p>')
+ popup('경기 규칙','<p>경기와 주루는 항상 1인칭입니다. 직접 달릴 때는 시선을 따라 이동 방향이 바뀝니다. 관중석·복도·관람 투어에서만 V로 시점을 전환할 수 있습니다.</p><p>베이스에 멈춰 3초가 지나면 주루가 종료됩니다. R로 계속 진루하거나 X로 직접 종료하세요. 홈런은 홈까지 돌아야 합니다.</p><p>스트라이크 존에 공이 조금이라도 걸치면 스트라이크입니다. 베이스 판정은 일반 90cm, 슬라이딩 1.2m입니다. 싱글 수비에서 태그를 피하려고 주로를 3피트 이상 벗어나거나 1루 송구를 방해하면 아웃입니다.</p><p>파울선 위는 페어입니다. 파울 뜬공도 떨어지기 전에 잡으면 아웃입니다. H 또는 타석의 타구 버튼으로 기본, 높은 타구, 번트를 고르세요.</p><p>가상 고척돔에서는 홈에서 90m 지점의 노란 경계 너머 페어 천장을 맞히면 홈런입니다. 안쪽에서 철골에 끼면 인정 2루타, 튕겨 나오면 인플레이입니다. 파울 지역 천장에 맞은 공은 포구하지 못하면 파울입니다.</p><p>가상 구장에 맞춰 단순화한 연습 규칙입니다.</p>')
  button(article,'닫기',close,true)
 }
 

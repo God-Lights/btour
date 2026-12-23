@@ -5,9 +5,9 @@ import {Room} from './room.mjs'
 
 // sigma: swing timing error in ms. rhythm: pitching rhythm error. react: seconds to see a pickoff throw.
 export const LEVELS={
- easy:{name:'쉬움',sigma:95,whiff:.26,chase:.4,rhythm:.3,zone:.72,edges:.2,steal:.1,react:.42,pick:.1,dodge:.25,pace:6.2,run:8.6},
- normal:{name:'보통',sigma:62,whiff:.17,chase:.27,rhythm:.18,zone:.64,edges:.45,steal:.2,react:.34,pick:.25,dodge:.5,pace:7.4,run:9.3},
- hard:{name:'어려움',sigma:38,whiff:.09,chase:.15,rhythm:.09,zone:.6,edges:.7,steal:.3,react:.27,pick:.45,dodge:.75,pace:8.6,run:10}
+ easy:{name:'쉬움',sigma:95,whiff:.26,chase:.4,rhythm:.3,zone:.64,edges:.2,steal:.1,react:.42,pick:.1,dodge:.25,pace:6.2,run:8.6},
+ normal:{name:'보통',sigma:62,whiff:.17,chase:.27,rhythm:.18,zone:.54,edges:.45,steal:.2,react:.34,pick:.25,dodge:.5,pace:7.4,run:9.3},
+ hard:{name:'어려움',sigma:38,whiff:.09,chase:.15,rhythm:.09,zone:.49,edges:.7,steal:.3,react:.27,pick:.45,dodge:.75,pace:8.6,run:10}
 }
 const IDLE=['ready','miss','foul']
 const BOX=[-.82,0,51.25],MOUND=[0,.27,32.6]
@@ -66,7 +66,7 @@ export class Opponent{
  }
  choosePitch(v){
   const [balls,strikes]=v.count,lv=this.lv,pick=a=>a[Math.floor(this.random()*a.length)]
-  const zone=this.chance(balls===3?.92:strikes===2?lv.zone-.12:lv.zone)
+  const zone=this.chance(balls===3?.82:strikes===2?lv.zone-.12:lv.zone)
   const at=zone?(this.chance(lv.edges)?[pick([0,2]),pick([0,2])]:[pick([0,1,2]),pick([0,1,2])]):pick([[-1,1],[3,1],[1,3],[0,3],[2,3],[1,-1],[-1,2],[3,2]])
   const beat=.42+this.random()*.12,error=Math.max(-1,Math.min(1,gauss(this.random)*lv.rhythm))
   const running=(v.duel?.at[1]||0)&&this.leadNow(Date.now())>2.6
