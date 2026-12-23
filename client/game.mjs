@@ -3099,8 +3099,8 @@ function setMission(c){
  $('#relay').hidden=true
  prepareDefense();flight='defense'
  c.path=bases.slice(c.n===6?0:c.n===7?1:2,c.n===6?2:4)
- c.go=false;c.falseStart=false;c.distance=0;c.release=1.9+Math.random()*1.25
- c.limit=c.n===7?6.65:c.n===8?3.95:3.65
+ c.go=false;c.early=0;c.distance=0;c.release=1.9+Math.random()*1.25
+ c.limit=c.n===7?7.6:c.n===8?4.8:4.6
  c.title=['2루 도루','2루에서 홈 쇄도','3루 태그업'][c.n-6]
  ;[x,z]=c.path[0];y=v=0;pitch=-.15
  const [X,Z]=c.path[1];yaw=atan2(x-X,z-Z)
@@ -3112,14 +3112,15 @@ function setMission(c){
 }
 function missionInput(c,k){
  if(k==='KeyR'&&!c.go){
-  if(c.t<c.release)c.falseStart=true
-  else c.go=true
+  // Leaving early is not an out; the runner is only held back for a moment.
+  if(c.t<c.release){if(!c.early){c.early=.4;tell('아직이에요. 신호가 나오면 출발하세요',1)}}
+  else if(!c.early)c.go=true
  }
  if(k==='KeyC'&&c.go&&!c.dive&&c.remaining<6)c.dive=.55
 }
 function missionStep(c,dt,done){
  const t=c.t+=dt,left=t-c.release
- if(c.falseStart){done('조기 출발 · 아웃');return}
+ c.early=max(0,c.early-dt)
  const length=Math.hypot(19.4,19.4),end=length*(c.path.length-1)
  if(c.go)c.distance=min(end,c.distance+dt*(c.dive>0?12.5:9.55))
  c.remaining=end-c.distance
@@ -3229,10 +3230,12 @@ function nextBall(){
  }else{
   x=-12;z=c.combo&&c.n===10?-30:8;c.fieldZ=z;yaw=PI;pitch=-.08
   c.fly=c.combo?c.n===10:c.match?Math.random()<.45:c.kind==='뜬공'||c.kind==='랜덤'&&Math.random()<.5
-  c.target=x+(Math.random()<.5?-1:1)*(2.4+Math.random()*3.4)
-  c.duration=c.fly?(z<0?3.65:2.85):2.2
+  // The solo game and the practice are for first-time players; the three-inning game keeps its pace.
+  c.easy=!c.match
+  c.target=x+(Math.random()<.5?-1:1)*(c.easy?1.6+Math.random()*2.2:2.4+Math.random()*3.4)
+  c.duration=c.easy?(c.fly?(z<0?4.4:3.7):3.1):c.fly?2.85:2.2
   bp.set(0,1,51);flight='fly';wait=.85
-  beacon.visible=true;beacon.position.set(c.target,.12,z);beacon.scale.setScalar(1.7)
+  beacon.visible=true;beacon.position.set(c.target,.12,z);beacon.scale.setScalar(c.easy?2.6:1.7)
   if(c.match&&c.match.bags.includes(1)){const second=defense[2].m;second.visible=true;second.position.set(0,0,12.2)}
   const first=defense[1]
   first.m.visible=true;first.m.position.set(19.4,0,31.6)
@@ -3254,7 +3257,7 @@ function trainingKey(k){
  if(!c||c.stage==='done')return
  if(c.runner)return missionInput(c,k)
  if(!c.bat&&c.stage==='live'){
-  if(k==='KeyC'&&!slide){slideNow();reach=.7;c.dive=.7;return}
+  if(k==='KeyC'&&!slide){slideNow();reach=c.easy?.9:.7;c.dive=.7;return}
   if(k==='Space'){jump();reach=.62;return}
   if(k==='KeyF')k='KeyG'
  }
@@ -3262,7 +3265,7 @@ function trainingKey(k){
   if(k==='KeyB'&&c.stage==='live'&&!wait&&c.swing===null){
    swing=.38;c.swing=round(1000*(c.t+sinceFrame()+.15-c.duration))
   }
- }else if(k==='KeyG'&&c.stage==='live'&&!wait&&!reach)reach=.46
+ }else if(k==='KeyG'&&c.stage==='live'&&!wait&&!reach)reach=c.easy?.8:.46
  else if(c.stage==='caught'&&(k==='KeyF'||/^Digit[1-4]$/.test(k))){
   c.targetBag=k==='KeyF'?0:Number(k.slice(-1))-1
   if(c.match&&c.targetBag===1&&c.match.bags.includes(1)&&c.match.outs<2)c.relay=true
@@ -3270,6 +3273,7 @@ function trainingKey(k){
   c.stage='throw';c.t=0;arm=.36;flight='throw';origin.copy(bp);yaw=atan2(x-X,z-Z);pitch=-.03
  }
 }
+const throwTime=c=>c.easy?4:2
 function trainingHUD(){
  const c=challenge
  $('#relay').hidden=!(c.match&&c.stage==='caught'&&c.match.bags.includes(1)&&c.match.outs<2)
@@ -3281,9 +3285,9 @@ function trainingHUD(){
  $('#throwBall').disabled=false;$('#catchBall').disabled=false
  hudText($('#hitBall').firstChild,'스윙');hudText($('#catchBall').firstChild,'캐치');hudText($('#throwBall').firstChild,'1루 송구')
  const left=c.duration-c.t
- const now=!wait&&c.stage==='live'&&(c.bat?left<.30&&c.swing===null:left<.33)
+ const now=!wait&&c.stage==='live'&&(c.bat?left<.30&&c.swing===null:left<(c.easy?.6:.33))
  $('#status').className=now?'go':''
- statusLine=c.stage==='done'?c.msg:c.stage==='caught'?'1루 송구! · '+(2-c.t).toFixed(1)+'초':c.stage==='throw'?'1루 송구 중':wait?(c.bat?'투구 준비':c.fly?'뜬공 준비':'땅볼 준비'):c.bat?(c.swing!==null?'스윙':now?'지금 스윙!':'스윙까지 '+max(0,left-.15).toFixed(1)+'초'):now?'지금 캐치!':(c.fly?'뜬공':'땅볼')+' · '+(c.target<x?'오른쪽':'왼쪽')+' '+abs(c.target-x).toFixed(1)+' m'
+ statusLine=c.stage==='done'?c.msg:c.stage==='caught'?'1루 송구! · '+(throwTime(c)-c.t).toFixed(1)+'초':c.stage==='throw'?'1루 송구 중':wait?(c.bat?'투구 준비':c.fly?'뜬공 준비':'땅볼 준비'):c.bat?(c.swing!==null?'스윙':now?'지금 스윙!':'스윙까지 '+max(0,left-.15).toFixed(1)+'초'):now?'지금 캐치!':(c.fly?'뜬공':'땅볼')+' · '+(c.target<x?'오른쪽':'왼쪽')+' '+abs(c.target-x).toFixed(1)+' m'
  hudText($('#zone'),c.match?matchLine(c.match):c.combo?c.n+' / 10　'+c.score+'점':c.n+(c.bat?' / 10구　':' / 5회　')+c.score+(c.bat?'점':' 성공'))
 }
 function trainingStep(dt){
@@ -3319,13 +3323,13 @@ function trainingStep(dt){
   const u=c.t/c.duration
   bp.set(c.target*u,c.fly?max(.1,1+39.8*u*(1-u)):.13+.87*Math.exp(-5*u)+.42*abs(sin(u*PI*4)),51-(51-c.fieldZ)*u)
   if(c.fly&&drag===null)pitch=.42*sin(min(1,u)*PI)-.08
-  if(reach&&bp.y<2.4+y&&hypot(x-bp.x,z-bp.z)<(c.dive?2.9:1.95)&&(!c.fly||bp.y>.11)){
+  if(reach&&bp.y<2.4+y&&hypot(x-bp.x,z-bp.z)<(c.easy?c.dive?3.6:2.8:c.dive?2.9:1.95)&&(!c.fly||bp.y>.11)){
    if(c.fly&&(c.combo||c.match)){done('뜬공 포구!',1);return}
    c.stage='caught';c.t=0;flight='held';bp.set(x,1.15,z+.45);beacon.visible=false
   }else if(u>(c.fly?1.02:1.08))done('포구 실패')
  }else if(c.stage==='caught'){
   bp.set(x,1.15,z+.45)
-  if(c.t>=2)done('송구 시간 초과')
+  if(c.t>=throwTime(c))done('송구 시간 초과')
  }else if(c.stage==='throw'){
   const u=min(1,c.t/1.2)
   const [X,Z]=bases[c.targetBag]
