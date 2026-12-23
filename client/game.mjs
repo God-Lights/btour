@@ -110,18 +110,30 @@ function dug(a){const d=abs(a>PI?a-tau:a)-DUG.a;return d>DUG.from&&d<DUG.to}
 // Cheering blocks: three sectors on each side of the infield, between the dugouts and the outfield opening.
 const cheerSector=i=>i>=6&&i<=8||i>=27&&i<=29,STAGE_Y=3.3,STAGE_R=[71.5,74.5]
 const arches=[]
-for(let n=-9;n<=9;n++){
-let z=n*10,span=Math.sqrt(101**2-z*z)
-for(let j=0;j<32;j++){
-let p=(k,h)=>{let x=span*(k/16-1);return [x,height(hypot(x,z))-h,z]}
-for(let h of [1.1,4.6])arches.push([p(j,h),p(j+1,h),.42])
-arches.push([p(j,j%2?1.1:4.6),p(j+1,j%2?4.6:1.1),.26])
-if(n<9&&j%2===0)arches.push([p(j,4.6),[p(j,4.6)[0],height(hypot(p(j,4.6)[0],z+10))-4.6,z+10],.19])
-}}
-for(let [a,b,w] of arches)beam('#bfbab0',a,b,w)
+// Roof: a wide skylight under a lattice of trusses running both ways, a ring truss around it, and radial trusses
+// from the ring down to the wall under a dark ceiling.
+const SKY=54,PALE='#c4beb3',DIM='#b3aea4'
+for(const turn of [0,1])for(let n=-5;n<=5;n++){
+ const c=n*9.6,span=Math.sqrt(SKY*SKY-c*c),m=2*Math.max(3,Math.round(span/5.5))
+ const p=(k,h)=>{const u=span*(k*2/m-1),r=hypot(u,c);return turn?[c,height(r)-h,u]:[u,height(r)-h,c]}
+ for(let k=0;k<m;k++){
+  arches.push([p(k,.9),p(k+1,.9),.3,PALE],[p(k,3.6),p(k+1,3.6),.34,PALE])
+  arches.push([p(k,k%2?.9:3.6),p(k+1,k%2?3.6:.9),.17,PALE])
+ }
+}
+for(let i=0;i<36;i++){
+ const a=i*step,p=(k,h,t=a)=>{const r=SKY+k*5.8;return [r*sin(t),height(r)-h,r*cos(t)]}
+ for(let k=0;k<8;k++){
+  arches.push([p(k,4.2),p(k+1,4.2),.48,DIM],[p(k,k%2?.9:4.2),p(k+1,k%2?4.2:.9),.26,DIM])
+  // Braces between neighbouring trusses
+  arches.push([p(k,4.2),p(k+1,1.4,a+step/2),.2,DIM],[p(k,4.2,a+step),p(k+1,1.4,a+step/2),.2,DIM])
+  if(k%2)arches.push([p(k,4.2),p(k,4.2,a+step),.22,DIM])
+ }
+}
+for(let [a,b,w,c] of arches)beam(c,a,b,w)
 
-const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#56585a',side:T.DoubleSide}),0,0,0)
-let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*2.7,height(i*2.7)-.28)),96),new T.MeshBasicMaterial({color:'#fff5da',side:T.DoubleSide}),0,0,0)
+const roof=mesh(new T.LatheGeometry(Array.from({length:31},(_,i)=>new T.Vector2(i*3.5,height(i*3.5))),96),new T.MeshLambertMaterial({color:'#5d5e60',side:T.DoubleSide}),0,0,0)
+let skylight=mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>new T.Vector2(i*SKY/16,height(i*SKY/16)-.28)),96),new T.MeshBasicMaterial({color:'#f7ece3',side:T.DoubleSide}),0,0,0)
 for(let i=-32;i<32;i++){
  let point=j=>{let a=j*PI/128,x=90*sin(a),z=51-90*cos(a);return [x,height(hypot(x,z))-3.1,z]}
  beam('#ffca29',point(i),point(i+1),.35)
@@ -129,21 +141,21 @@ for(let i=-32;i<32;i++){
 const hanging=[]
 for(let n=0;n<8;n++){
  let a=(n+.5)*tau/8
- for(let k=0;k<7;k++){
- let r=42-k*k*.036,h=55-k*.52
+ for(let k=0;k<5;k++){
+ let r=SKY-2-k*k*.036,h=height(SKY)-6.6-k*.52
  ring('#171923',r,h,1.45,.49,.69,a)
  hanging.push([a,r,h])
  }
 }
 for(let i=0;i<96;i++){
-let a=i*tau/96,b=(i+1)*tau/96,pt=(a,y)=>[43*sin(a),y,43*cos(a)]
-for(let y of [56,59,61])beam(steel,pt(a,y),pt(b,y),.4)
-beam(steel,pt(a,i%2?56:60),pt(b,i%2?60:56),.27)
+let a=i*tau/96,b=(i+1)*tau/96,top=height(SKY),pt=(a,y,r=SKY)=>[r*sin(a),y,r*cos(a)]
+for(let y of [top-.8,top-3.2,top-5.6])beam(PALE,pt(a,y),pt(b,y),.42)
+beam(PALE,pt(a,i%2?top-5.6:top-.8),pt(b,i%2?top-.8:top-5.6),.24)
 }
 let glow=texture(128,128,c=>{let g=c.createRadialGradient(64,64,1,64,64,64);g.addColorStop(0,'#ffffffee');g.addColorStop(.22,'#cce6ff55');g.addColorStop(1,'#aaccff00');c.fillStyle=g;c.fillRect(0,0,128,128)})
 for(let i=0;i<144;i++){
 let a=i*tau/144,next=a+tau/144,pt=(r,h,t=a)=>[r*sin(t),height(r)-h,r*cos(t)]
-for(let r=5;r<=100;r+=5){
+for(let r=60;r<=100;r+=5){
 beam(steel,pt(r,.4),pt(r,.4,next),.14)
 if(i%12===0){beam(steel,pt(r,.4),pt(r-5,.4),.25);beam(steel,pt(r,2.6),pt(r-5,2.6),.24);beam(steel,pt(r,2.6),pt(r-5,.4),.15);beam(steel,pt(r,.4),pt(r,2.6),.13)}
 }
@@ -160,7 +172,9 @@ beam('#96989b',p(a,j*9),p(b,(j+1)*9),.25)
 beam('#96989b',p(b,j*9),p(a,(j+1)*9),.25)
 }
 }
-for(let k=0;k<4;k++)ring(i%4?'#9fbed3':steel,100.6,26+k*1.55,4.25,1.38,.17,a)
+// Plain metal wall above the stands; tall blue glazing only in the open corners behind the video boards.
+for(let k=0;k<4;k++)ring(i%4?'#4c5059':steel,100.6,26+k*1.55,4.25,1.42,.17,a)
+if(gap(a))for(let k=0;k<4;k++)ring('#54789a',100.4,4+k*3.1,4.1,2.8,.17,a)
 if(i%2===0)ring('#d6dbe1',100.35,26,.35,12,.42,a)
 const lowWall=cheerSector(floor(i/4))
 if(i%4===0&&cos(a)>0&&!gap(a)&&!lowWall&&!dug(a))for(let k=0;k<5;k++)ring(stone,70.56+k*.21,.21*(k+1),2.6,.42*(k+1),.24,a)
@@ -3404,8 +3418,8 @@ function line(col,width,...pts){c.strokeStyle=col;c.lineWidth=width;c.beginPath(
 function point(a,r,y){return [sin(a)*r,y,cos(a)*r]}
 const circle=(r,y)=>Array.from({length:145},(_,i)=>point(i*tau/144,r,y))
 let g=c.createLinearGradient(0,0,0,H*.58);g.addColorStop(0,'#343944');g.addColorStop(1,'#73767a');c.fillStyle=g;c.fillRect(0,0,W,H)
-poly('#fff3d7',...circle(43,61));for(let r=5;r<=105;r+=4)line('#303442',1.6,...circle(r,height(r)))
-for(let [a,b,w] of arches)line('#abb1b9',max(1,w*F/max(48,project(...a)[2])),a,b)
+poly('#f7ece3',...circle(SKY,height(SKY)));for(let r=SKY;r<=105;r+=4)line('#303442',1.6,...circle(r,height(r)))
+for(let [a,b,w,col] of arches)line(col,max(1,w*F/max(48,project(...a)[2])),a,b)
 for(let [a,r,h] of hanging)poly('#151823',point(a-.017,r,h),point(a+.017,r,h),point(a+.017,r,h-.5),point(a-.017,r,h-.5))
 function outline(r){return Array.from({length:181},(_,i)=>{let a=i*tau/180;return point(a,r+offset(a),0)})}
 poly(TRACK,...outline(73));poly(TURF,...Array.from({length:91},(_,i)=>{let a=1.83+i*(tau-3.66)/90;return point(a,68.3+offset(a),0)}),[-26,0,37.4],[-16,0,48.6],[-8,0,56.7],[0,0,58.8],[8,0,56.7],[16,0,48.6],[26,0,37.4])
