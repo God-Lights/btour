@@ -2802,7 +2802,7 @@ async function soloPost(body){
  if(body.key)known[body.key]={player:d.player,...known[body.key],[kind]:{best:d.best,rank:d.rank}}
  return d
 }
-const why=e=>e.status===401||e.status===403?'관리자 로그인이 풀렸어요. 기록은 이 기기에 보관돼요.':'인터넷 연결이 안 돼요. 그대로 도전할 수 있고, 기록은 연결되면 저장돼요.'
+const why=e=>e.status===401||e.status===403?'관리자 로그인이 풀렸어요. 기록은 이 기기에 보관돼요.':'인터넷 연결이 안 돼요. 기록은 이 기기에 보관하고, 연결되면 저장해요. 다음 사람도 그대로 할 수 있어요.'
 // Send what is waiting. Returns the error that stopped it, or null once everything is saved.
 function syncSolo(){
  return syncing??=(async()=>{
@@ -2834,11 +2834,11 @@ function soloRows(both){
 }
 const myRow=row=>row.player===known[sessionKey]?.player||row.player==='#'+sessionKey.slice(0,7)
 const places=rows=>rows.map(r=>1+rows.filter(o=>o.best>r.best).length)
-function loginSolo(){sessionKey?soloHome():loginPlayer()}
+function loginSolo(){sessionKey&&soloLast?soloHome():loginPlayer()}
 function nextPlayer(){sessionKey=soloName='';soloLast=null;soloNote='';loginPlayer()}
 function loginPlayer(){
  ++requestSeq
- popup('솔로 게임','<b class="gold">종합 챌린지 · 타격 5 / 주루 3 / 수비 2</b><p>학번과 이름을 입력하면 바로 도전할 수 있어요.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 저장하지 않아요. 같은 기기에서 해야 같은 사람으로 기록돼요.</p><b id="err"></b>')
+ popup('솔로 게임','<b class="gold">'+(combined?'종합 챌린지 · 타격 5 / 주루 3 / 수비 2':'10구 타격 챌린지')+'</b><p>학번과 이름을 입력하면 바로 시작해요.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 저장하지 않아요. 같은 기기에서 해야 같은 사람으로 기록돼요.</p><b id="err"></b>')
  const enter=async()=>{
   const num=$('#student').value,name=$('#studentName').value.normalize().trim().replace(/\s+/g,'')
   if(!/^\d{5}$/.test(num)||!/^\p{L}{1,24}$/u.test(name))return $('#err').textContent='학번 5자리와 이름을 확인하세요.'
@@ -2850,13 +2850,14 @@ function loginPlayer(){
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device+'|'+num+'|'+name))
    if(modal.hidden||!$('#student'))return
    sessionKey=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
-   soloName=nickname;soloLast=null
-   soloHome()
+   soloName=nickname;soloLast=null;++requestSeq
+   beginChallenge(combined?'종합':'bat')
   }catch{sessionKey='';$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
  }
  $('#student').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#studentName').focus()}}
  $('#studentName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)enter()}}
- button(article,'입장',enter,true)
+ button(article,'도전 시작',enter,true)
+ button(article,combined?'10구 타격으로 바꾸기':'종합 챌린지로 바꾸기',()=>{const typed=[$('#student').value,$('#studentName').value];combined=!combined;loginPlayer();[$('#student').value,$('#studentName').value]=typed})
  button(article,'순위 화면',()=>openBoard())
  button(article,'뒤로',close)
  $('#student').focus()
@@ -2876,21 +2877,17 @@ async function soloHome(){
  soloNote=error?why(error):'';drawSolo(error)
 }
 function drawSolo(error){
- const last=soloLast?.combined===combined?soloLast:null,score=last&&gameScore(last),parts=last&&combined?totalParts(last.swings):null
+ const last=soloLast,score=last&&gameScore(last),parts=last&&combined?totalParts(last.swings):null
  const rows=soloRows(combined),at=rows.findIndex(myRow),mine=known[sessionKey]?.[boardKind()]
  const best=at>=0?rows[at].best:mine?.best,rank=at>=0?places(rows)[at]:mine?.rank
  popup('솔로 게임','<div class="record"><small>PLAYER · '+soloName+'</small><h3>'+(last?'이번 경기 '+score+'점'+(combined?' · '+grade(score):''):combined?'종합 챌린지':'10구 타격 챌린지')+'</h3>'+(best!=null?'최고 '+best+'점　·　공동 순위 포함 '+rank+'위':'아직 기록이 없어요')+'</div><p class="note">'+(parts?'타격 '+parts[0]+' / 500　·　주루 '+parts[1]+' / 300　·　수비 '+parts[2]+' / 200':combined?'타격 500점 · 주루 300점 · 수비 200점':'10구 타격')+'</p>'+(soloNote?'<b class="gold" role="status">'+soloNote+'</b>':''))
- const again=()=>beginChallenge(combined?'종합':'bat')
- if(last){button(article,'다음 사람',nextPlayer,true);button(article,'한 번 더 도전',again)}
- else button(article,combined?'종합 도전 시작':'10구 도전 시작',again,true)
+ button(article,'다음 사람',nextPlayer,true)
  button(article,'순위 화면',()=>openBoard())
  if(error?.status===401||error?.status===403)button(article,'관리자 다시 로그인',()=>glLogin())
- button(article,combined?'10구 타격으로 바꾸기':'종합 챌린지로 바꾸기',()=>{combined=!combined;soloHome()})
  if(best!=null)button(article,'내 랭킹 기록 삭제',()=>{
   popup('내 기록 삭제','최고점 '+best+'점이 랭킹에서 삭제됩니다. 복구할 수 없어요.')
   button(article,'취소',loginSolo,true);button(article,'삭제하기',removeSolo)
  })
- if(!last)button(article,'다음 사람',nextPlayer)
  button(article,'메인 화면',logoutGame)
 }
 async function removeSolo(){
@@ -2907,25 +2904,25 @@ async function removeSolo(){
  soloNote=error?'삭제하지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.':'';drawSolo()
 }
 // ---- Ranking for the big screen: here, or in a second window on a projector (/#board) ----
-const boardEl=$('#soloBoard');let boardTimer=0,boardError=null,boardOpen=false
+const boardEl=$('#soloBoard');let boardTimer=0,boardError=null,boardOpen=false,boardBoth=true
 function drawBoard(){
- const rows=soloRows(combined).slice(0,10),rank=places(rows),waiting=queue().length
- $('#boardTitle').textContent=combined?'종합 챌린지 순위':'10구 타격 순위'
+ const rows=soloRows(boardBoth).slice(0,10),rank=places(rows),waiting=queue().length
+ $('#boardTitle').textContent=boardBoth?'종합 챌린지 순위':'10구 타격 순위'
  $('#boardRows').innerHTML=rows.map((r,i)=>'<li'+(rank[i]===1?' class="first"':'')+'><b>'+rank[i]+'</b><span>'+playerLabel(r)+'</span><strong>'+r.best+'</strong></li>').join('')||'<li class="none">첫 기록에 도전하세요</li>'
  $('#boardNote').textContent=waiting?'저장 대기 '+waiting+'건':boardError?'연결이 끊겨 마지막 순위를 보여 주고 있어요':''
 }
 async function refreshBoard(){
  clearTimeout(boardTimer)
  boardError=await syncSolo()
- const both=combined
+ const both=boardBoth
  if(!boardError)try{await soloPost({op:'board',combined:both})}catch(e){boardError=e}
  if(!boardOpen)return
  drawBoard();clearTimeout(boardTimer);boardTimer=setTimeout(refreshBoard,5000)
 }
-function openBoard(){unlock();boardOpen=true;boardEl.hidden=false;drawBoard();refreshBoard();$('#boardClose').focus()}
+function openBoard(){unlock();boardOpen=true;boardBoth=combined;boardEl.hidden=false;drawBoard();refreshBoard();$('#boardClose').focus()}
 function closeBoard(){clearTimeout(boardTimer);boardOpen=false;boardEl.hidden=true;if(location.hash==='#board')history.replaceState(null,'','/')}
 $('#boardClose').onclick=closeBoard
-$('#boardMode').onclick=()=>{combined=!combined;if(sessionKey)soloLast=null;drawBoard();refreshBoard()}
+$('#boardMode').onclick=()=>{boardBoth=!boardBoth;drawBoard();refreshBoard()}
 $('#boardWindow').onclick=()=>window.open('/#board','btourBoard','popup,width=1280,height=720')
 window.addEventListener('keydown',e=>{if(!boardOpen)return;e.stopImmediatePropagation();if(e.code==='Escape'){e.preventDefault();closeBoard()}},true)
 // Another window of this browser may have finished a game.
