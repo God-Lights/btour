@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import {fakeContext,fakeDB,connect,FakeSocket} from './fakes.mjs'
 const {Room}=await import(process.cwd()+'/dist/server/index.js')
-const {roomContact,buntContact,traceHit,fieldPlan,inside,locate}=await import(process.cwd()+'/client/control.mjs')
+const {roomContact,buntContact,traceHit,fieldPlan,inside,locate,steadyMouse}=await import(process.cwd()+'/client/control.mjs')
+{
+ // A stray jump of the locked mouse is dropped; slow turns, fast flicks and reversals come through in full.
+ const play=list=>{const f=steadyMouse();let sum=0;list.forEach((m,i)=>{sum+=f(m,0,i*16)[0]});return sum}
+ assert.equal(play([4,5,-620,6,5]),20)
+ assert.equal(play([90,120,-600,110]),320)
+ assert.equal(play([3,4,2]),9)
+ assert.equal(play([5,60,220,400,300,80]),1065)
+ assert.equal(play([400,380,200]),980)
+ assert.equal(play([60,200,-140,-160]),-40)
+}
 // --- contact: timing decides the hit
 {
  const kind=(mode,t)=>traceHit([0,1.08,50.8,...roomContact(mode,t,[0,1.08])]).type

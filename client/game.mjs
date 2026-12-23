@@ -1,4 +1,4 @@
-import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,BALL,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit} from './control.mjs'
+import {TEAMS,validNickname,combinedHit,matchHit,totalParts,hitPoints,traceHit,fair,bagRadius,outOfLane,tagDeviation,locate,inside,BALL,clearance,cadence,aimPoint,roomContact,buntContact,FIELDERS,FIELD_PACE,fieldReact,fieldPlan,BAGS,LEAD_MAX,STEAL_LEAD,STEAL_PACE,bodyHit,steadyMouse} from './control.mjs'
 import {LEVELS,localSocket} from './ai.mjs'
 import * as T from './three.module.min.js'
 const $=s=>document.querySelector(s),{PI,sin,cos,abs,floor,round,hypot,min,max,atan2}=Math,tau=PI*2,step=tau/36,scene=new T.Scene,cam=new T.PerspectiveCamera(66,1,.04,350),renderer=makeRenderer(),mobile=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -1278,7 +1278,7 @@ function advance(){
  if(drill)return runnerInput("KeyR")
  if(!canRun())return
  autoRun=!autoRun;third=false;runMode=true
- if(autoRun){baseIdle=0;let [X,Z]=bases[baseNo];yaw=atan2(x-X,z-Z);pitch=-.23}
+ if(autoRun){baseIdle=0;let [X,Z]=bases[baseNo];turn=[atan2(x-X,z-Z),-.23]}
 }
 $('#lead').onclick=()=>runnerInput('KeyQ')
 $('#backBase').onclick=()=>runnerInput('KeyE')
@@ -2019,12 +2019,23 @@ function syncView(){
  $('#view').hidden=!allowed
  player.visible=third
 }
+// Turning toward a base takes a moment, and stairs lift the eyes smoothly instead of one step at a time.
+let turn=null,lift=0,eyeAt=[0,0,0]
 function followCamera(dt,lean){
+ if(turn){
+  const k=1-Math.exp(-12*dt),off=atan2(sin(turn[0]-yaw),cos(turn[0]-yaw))
+  yaw+=off*k;pitch+=(turn[1]-pitch)*k
+  if(!autoRun||abs(off)<.01)turn=null
+ }
+ const rise=y-eyeAt[1]
+ if(hypot(x-eyeAt[0],z-eyeAt[2])>1||abs(rise)>1)lift=0
+ else if(v===0&&rise>.05)lift=max(-.8,lift-rise)
+ lift*=Math.exp(-13*dt);eyeAt=[x,y,z]
  if(trackBall&&flight!=='held'&&!drill&&!challenge){
   yaw=atan2(x-bp.x,z-bp.z);pitch=atan2(bp.y-y-1.6,hypot(x-bp.x,z-bp.z))
  }
  cam.rotation.set(pitch,yaw,.09*sin(flinch*28)*flinch,'YXZ')
- cam.position.set(x,y+(sit?1.1:1.66-lean*.99),z)
+ cam.position.set(x,y+lift+(sit?1.1:1.66-lean*.99),z)
  if(!player.visible){wasThird=false;return}
  if(sit){cam.position.y+=.42;cam.rotation.x=max(-1.45,pitch-.34)}
  const target=fieldOK() ? .82 : 0
@@ -2047,7 +2058,7 @@ function followCamera(dt,lean){
 }
 function lookBy(horizontal,vertical){
  if(!horizontal&&!vertical)return
- manualLook=true
+ manualLook=true;turn=null
  let scale=cfg.s*Math.tan(cam.fov*PI/360)/Math.tan(68*PI/360)
  yaw-=horizontal*scale
  pitch=max(-1.45,min(1.45,pitch-vertical*scale))
@@ -2397,7 +2408,7 @@ function lockMouse(){
 }
 document.addEventListener('pointerlockerror',()=>{locking=false})
 document.addEventListener('pointerlockchange',()=>{
- locking=false
+ locking=false;steady=steadyMouse()
  const active=locked(),lost=pauseOnUnlock&&!active
  pauseOnUnlock=active
  $('#reticle').hidden=!active
@@ -2411,10 +2422,14 @@ document.addEventListener('pointerlockchange',()=>{
   pause()
  }
 })
+let steady=steadyMouse()
+function mouseLook(e){
+ const gain=min(.005,max(.0024,3.2/max(640,innerHeight))),[mx,my]=steady(e.movementX||0,e.movementY||0,e.timeStamp)
+ lookBy(mx*gain,my*gain*.86)
+}
 document.addEventListener('mousemove',e=>{
  if(locked()&&playing()&&!freeMouse&&!e.altKey){
-  const gain=min(.005,max(.0024,3.2/max(640,innerHeight)))
-  lookBy(e.movementX*gain,e.movementY*gain*.86)
+  mouseLook(e)
  }
 })
 function mouseHit(){
@@ -3339,8 +3354,7 @@ onpointermove=e=>{
  if(!playing())return
  if(e.pointerType==='mouse'&&drag==null&&e.pointerId!==padId){
   if(locked()||freeMouse||mouseUI(e))return
-  const gain=min(.005,max(.0024,3.2/max(640,innerHeight)))
-  lookBy((e.movementX||0)*gain,(e.movementY||0)*gain*.86)
+  mouseLook(e)
   return
  }
  if(e.pointerId!==padId&&e.pointerId!==drag)return
