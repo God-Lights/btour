@@ -1,0 +1,24 @@
+// Time only moves when the test moves it.
+const VT={now:1e6,id:0,timers:new Map(),settle:globalThis.setImmediate}
+Date.now=()=>1.7e12+VT.now
+Object.defineProperty(globalThis.performance,'now',{value:()=>VT.now})
+globalThis.setTimeout=(f,ms=0)=>{VT.timers.set(++VT.id,{f,at:VT.now+Math.max(0,ms||0)});return VT.id}
+globalThis.setInterval=(f,ms)=>{VT.timers.set(++VT.id,{f,at:VT.now+ms,every:ms});return VT.id}
+globalThis.clearTimeout=globalThis.clearInterval=id=>{VT.timers.delete(id)}
+VT.advance=async ms=>{
+ const end=VT.now+ms
+ while(true){
+  let next=null
+  for(const [id,t] of VT.timers)if(t.at<=end&&(!next||t.at<next[1].at))next=[id,t]
+  if(!next)break
+  const [id,t]=next
+  VT.now=Math.max(VT.now,t.at)
+  if(t.every)t.at=VT.now+t.every;else VT.timers.delete(id)
+  t.f();await new Promise(r=>VT.settle(r))
+ }
+ VT.now=end
+}
+let seed=7;Math.random=()=>(seed=(seed*16807)%2147483647)/2147483647
+const plainElem=elem
+elem=()=>{const e=plainElem();e.replaceWith=noop;Object.defineProperty(e,'lastChild',{get(){return this.children.at(-1)}});return e}
+document.createElement=elem

@@ -1,0 +1,55 @@
+{
+// Drawing is not under test.
+renderer.render=noop
+globalThis.fetch=async()=>({ok:false,status:401,json:async()=>({})})
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283*Math.random())
+const step=async()=>{await VT.advance(FRAME);loop(VT.now)}
+const kinds={},phases={};let rev=-1,since=VT.now,longest=0,acted=0,swingAt=null,runs=0,sprint=0,wins=0,finished=0,calls=new Set()
+startSingle(LEVEL)
+while(room.rev<0)await step()
+assert.equal(room.phase,'ready');assert.equal(room.slot,1,'the player bats first')
+const limit=VT.now+RACES*900000
+while(finished<RACES){
+ assert(VT.now<limit,'races do not finish: '+JSON.stringify({phase:room.phase,duel:room.duel,flight}))
+ await step()
+ const r=room
+ if(r.rev!==rev){
+  rev=r.rev;longest=Math.max(longest,VT.now-since);since=VT.now;swingAt=null;sprint=0
+  phases[r.phase]=(phases[r.phase]||0)+1
+  if(['duelEnd','duelDone'].includes(r.phase))kinds[PLAYS[r.event[0]]]=(kinds[PLAYS[r.event[0]]]||0)+1
+  if(r.phase==='hit'&&r.batter)runs++
+ }
+ if(r.duel?.note)calls.add(r.duel.note.kind)
+ assert(VT.now-since<60000,'stuck in '+r.phase+' '+JSON.stringify({slot:r.slot,event:r.event,flight,x,z,baseNo}))
+ if(r.phase==='duelDone'){
+  const again=article.children.find(b=>b.innerHTML==='한 판 더')
+  if(modal.hidden||!again)continue
+  finished++;wins+=r.event[3]===r.slot
+  article.children.length=0;again.onclick();await VT.advance(200);since=VT.now
+  assert.equal(room.phase,'ready','a rematch starts')
+  continue
+ }
+ const idle=['ready','miss','foul'].includes(r.phase)
+ if(r.batter){
+  if(r.phase==='pitch'&&flight==='pitch'&&wait<=0){
+   swingAt??=inside(delivery)&&Math.random()<.85?pitchLength(delivery[6])-.15+gauss()*.04:99
+   // The press comes between two frames, at the moment meant.
+   if(age+FRAME/1000>=swingAt){await VT.advance(max(0,swingAt-age)*1000);swingAt=99;mouseHit()}
+  }
+  if(r.phase==='hit'&&!autoRun&&canRun()&&VT.now-since>300)advance()
+  // How fast the runner really moves, in field metres per real second.
+  if(r.phase==='hit'&&autoRun){sprint||=VT.now;if(baseNo===1&&!r.timed){r.timed=true;(kinds.first??=[]).push((VT.now-sprint)/1000)}}else r.timed=false
+  if(idle&&holdPhase(r)&&VT.now-acted>1200&&Math.random()<.02){acted=VT.now;holdAct()}
+ }else if(r.pitcher&&idle&&VT.now-since>1500&&VT.now-acted>1500&&!r.duel.pick&&!r.duel.steal){
+  acted=VT.now
+  if(leadNow(r)>2&&r.duel.picks&&Math.random()<.4){holdAct();continue}
+  aim();selectAim(Math.random()<.04?PLUNK:Math.random()<.6?inner[floor(Math.random()*9)]:floor(Math.random()*25))
+  releasePitch(VT.now);await VT.advance(500);releasePitch(VT.now);await VT.advance(500+gauss()*40);releasePitch(VT.now)
+ }
+}
+const first=kinds.first||[];delete kinds.first
+console.log(LEVEL,FRAME+' ms frames:',finished,'races, player won',wins+', longest phase',(longest/1000).toFixed(1)+' s, to first',first.length?(first.reduce((a,b)=>a+b)/first.length).toFixed(2)+' s':'-',JSON.stringify(kinds),JSON.stringify(phases),[...calls].join(' '))
+assert(first.length&&first.reduce((a,b)=>a+b)/first.length<3.4,'the runner keeps real time at any frame rate')
+singleExit();const left=VT.timers.size;await VT.advance(3000)
+assert.equal(room,null)
+}

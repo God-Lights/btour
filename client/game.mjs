@@ -1717,6 +1717,8 @@ function feed(kind,course=[0,1.08,0,1,1],durationBeforeRelease=1){
  vel.set(kind==='pitch'?delivery[0]/duration:0,((kind==='pitch'?delivery[1]:1.08)-bp.y)/duration+4.905*duration,((kind==='pitch'?50.8:z-.65)-bp.z)/duration)
  bounced=false
 }
+// Seconds between the last frame and now: a press is timed from the moment it happens.
+function sinceFrame(){return max(0,min(.12,(performance.now()-last)/1000))}
 function strike(){
  if(solo)return soloAct()
  if(!room&&!challenge&&item!=='bat')return tell('B · 배트 장착')
@@ -1725,7 +1727,7 @@ function strike(){
  if(!inBox())return tell('홈 옆 흰색 타석 안으로 이동하세요')
  if(room&&flight!=='pitch')return tell('상대 투구를 기다리세요')
  if(flight==='held'){feed('pitch');prepareDefense();return}
- if(!swing&&!wait){offered=true;swing=.38;reach=0}
+ if(!swing&&!wait){offered=true;swing=.38+sinceFrame();reach=0}
 }
 function glove(){
  if(solo)return soloAct('catch')
@@ -3028,7 +3030,7 @@ function trainingKey(k){
  }
  if(c.bat){
   if(k==='KeyB'&&c.stage==='live'&&!wait&&c.swing===null){
-   swing=.38;c.swing=round(1000*(c.t+.15-c.duration))
+   swing=.38;c.swing=round(1000*(c.t+sinceFrame()+.15-c.duration))
   }
  }else if(k==='KeyG'&&c.stage==='live'&&!wait&&!reach)reach=.46
  else if(c.stage==='caught'&&(k==='KeyF'||/^Digit[1-4]$/.test(k))){
@@ -3283,6 +3285,10 @@ function loop(t){requestAnimationFrame(loop);refreshBoards(t)
  if(beatStart!==null&&taps.length&&performance.now()-taps[taps.length-1]>1800)selectAim(choice)
  if(t>bannerUntil)$('#callout').hidden=true
  if(t-last<(mobile||cfg.eco?32:15))return
+// The opponent and the rules run on real time. On a slow device a frame is worked through in several steps, so the
+// player's running and the ball keep up instead of falling into slow motion.
+let behind=room&&state==='play'&&room.rev>=0?min(.5,(t-last)/1000)-.05:0
+while(behind>0){const part=min(.05,behind);behind-=part;time+=part;update(part)}
 let dt=min(.05,(t-last)/1000);last=t;time+=dt
 if(state=='menu'){cam.fov=69;cam.position.set(2,27,92);cam.lookAt(-33,7,5)}
 else if(modal.hidden&&!guide.open||room&&room.rev>=0){cam.fov=state=='photo'?53:tour>=0?(sit?55:64):sit&&hypot(x,z)-offset(atan2(x,z))>96.5?(z>91?59:82):68;update(state=='play'?dt:0)}
