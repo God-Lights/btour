@@ -2015,7 +2015,8 @@ function canSpectate(){
 }
 function syncView(){
  const allowed=canSpectate()
- if(!allowed)third=false
+ // Easy fielding is seen from behind: the circle to stand in lies beside the feet, out of view in first person.
+ if(!allowed)third=!!challenge?.easy&&!challenge.bat
  $('#view').hidden=!allowed
  player.visible=third
 }
@@ -2293,7 +2294,7 @@ for(const i of [0,2]){
 }
 $('#flipBat').hidden=!canFlip()||!!room&&!['hit','duelEnd','duelDone'].includes(room.phase)
 if(solo?.kind==='catch'){catchStep(dt);soloHUD();followCamera(dt,lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
-if(challenge){trainingStep(dt);flipLocal(dt);hudText($('#status'),statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
+if(challenge){trainingStep(dt);flipLocal(dt);ttl=$('#status').className==='go'?0:ttl-dt;hudText($('#status'),ttl>0?notice:statusLine);followCamera(dt,challenge?.runner&&challenge.dive?.7:lean);hudText($('#view'),third?'1인칭 전환':'3인칭 전환');return}
 if(!drill||drill.state!=='done')physics(dt)
 flipLocal(dt);if(solo)soloHUD()
 if(drill){bat.visible=mitt.visible=zone.visible=false;$('#sports').hidden=$('#status').hidden=false}
@@ -2838,7 +2839,7 @@ function loginSolo(){sessionKey&&soloLast?soloHome():loginPlayer()}
 function nextPlayer(){sessionKey=soloName='';soloLast=null;soloNote='';loginPlayer()}
 function loginPlayer(){
  ++requestSeq
- popup('솔로 게임','<b class="gold">'+(combined?'종합 챌린지 · 타격 5 / 주루 3 / 수비 2':'10구 타격 챌린지')+'</b><p>학번과 이름을 입력하면 바로 시작해요.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 저장하지 않아요. 같은 기기에서 해야 같은 사람으로 기록돼요.</p><b id="err"></b>')
+ popup('솔로 게임','<b class="gold">'+(combined?'종합 챌린지 · 타격 5 / 주루 3 / 수비 2':'10구 타격 챌린지')+'</b><p>학번과 이름을 입력하면 짧은 튜토리얼 뒤에 바로 시작해요.</p><label>학번<input autocomplete="off" id="student" inputmode="numeric" maxlength="5" placeholder="숫자 5자리"></label><br><br><label>이름<input id="studentName" autocomplete="off" maxlength="24" placeholder="이름 입력"></label><p class="note">입력한 이름이 랭킹에 표시돼요. 학번은 저장하지 않아요. 같은 기기에서 해야 같은 사람으로 기록돼요.</p><b id="err"></b>')
  const enter=async()=>{
   const num=$('#student').value,name=$('#studentName').value.normalize().trim().replace(/\s+/g,'')
   if(!/^\d{5}$/.test(num)||!/^\p{L}{1,24}$/u.test(name))return $('#err').textContent='학번 5자리와 이름을 확인하세요.'
@@ -2851,7 +2852,7 @@ function loginPlayer(){
    if(modal.hidden||!$('#student'))return
    sessionKey=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
    soloName=nickname;soloLast=null;++requestSeq
-   beginChallenge(combined?'종합':'bat')
+   soloTutorial()
   }catch{sessionKey='';$('#err').textContent='브라우저 저장 공간을 허용해 주세요.'}
  }
  $('#student').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#studentName').focus()}}
@@ -2861,6 +2862,32 @@ function loginPlayer(){
  button(article,'순위 화면',()=>openBoard())
  button(article,'뒤로',close)
  $('#student').focus()
+}
+// Before the game, one try at each kind of play with nothing counted. A miss gets one more try. It can be skipped.
+const tapOr=(touch,key)=>mobile?touch:key
+const LESSONS=[
+ {n:1,t:'타격',m:()=>'공이 홈플레이트에 올 때 <b class="gold">'+tapOr('스윙 버튼','좌클릭')+'</b>으로 치세요. 화면에 <b class="gold">지금 스윙!</b>이 뜨는 순간이 좋아요.'},
+ {n:6,t:'주루',m:()=>'<b class="gold">지금 출발</b>이 뜨면 <b class="gold">'+tapOr('출발 버튼','좌클릭 또는 R')+'</b>을 누르세요. 달리기는 자동이에요. 베이스 앞에서 <b class="gold">'+tapOr('슬라이딩 버튼','C 키')+'</b>로 미끄러지면 더 빨라요.'},
+ {n:9,t:'수비 · 땅볼',m:()=>'<b class="gold">'+tapOr('왼쪽 스틱','A와 D')+'</b>로 노란 원까지 가서 <b class="gold">지금 캐치!</b>가 뜨면 <b class="gold">'+tapOr('캐치 버튼','좌클릭')+'</b>으로 잡으세요. 잡은 뒤 <b class="gold">'+tapOr('1루 송구 버튼','좌클릭')+'</b>을 한 번 더 누르면 1루로 던져요.'},
+ {n:10,t:'수비 · 뜬공',m:()=>'똑같이 노란 원으로 가서 <b class="gold">지금 캐치!</b>가 뜨면 <b class="gold">'+tapOr('캐치 버튼','좌클릭')+'</b>으로 잡으세요. 뜬공은 던지지 않아도 돼요.'}
+]
+const lessons=()=>combined?LESSONS:LESSONS.slice(0,1)
+const startSolo=()=>beginChallenge(combined?'종합':'bat')
+function soloTutorial(i=0){
+ const list=lessons(),l=list[i]
+ // The last lesson leads straight into the real game.
+ if(!l){startSolo();tell('이제부터 점수가 기록돼요',2.4);return}
+ popup('튜토리얼 '+(i+1)+' / '+list.length+' · '+l.t,'<p>'+l.m()+'</p><p class="note">연습이라 점수에 들어가지 않아요.</p>')
+ button(article,'연습해 보기',()=>practise(i),true)
+ button(article,'건너뛰고 바로 도전',startSolo)
+}
+function practise(i){
+ beginChallenge('종합',{i,title:lessons()[i].t,tries:0})
+}
+function lessonDone(c){
+ const l=c.lesson
+ if(!c.score&&++l.tries<2){c.n--;nextBall();tell('한 번 더 해 볼게요',1.6);return}
+ soloTutorial(l.i+1)
 }
 function finishSolo(swings){
  const g={id:crypto.randomUUID(),key:sessionKey,nickname:soloName,combined,swings,at:Date.now()}
@@ -3105,10 +3132,16 @@ function setMission(c){
  ;[x,z]=c.path[0];y=v=0;pitch=-.15
  const [X,Z]=c.path[1];yaw=atan2(x-X,z-Z)
  beacon.visible=true;beacon.position.set(X,.12,Z);beacon.scale.setScalar(1.5)
- $('#sports').hidden=$('#status').hidden=$('#advance').hidden=$('#slide').hidden=false;hudText($('#slide').firstChild,'슬라이딩')
+ // Fielders keep off the runner's line: one standing on the base would have the camera inside him.
+ for(const f of defense)for(let i=1;i<c.path.length;i++){
+  const [A,B]=c.path[i-1],[C,D]=c.path[i],p=f.m.position,l=hypot(C-A,D-B),X=(C-A)/l,Z=(D-B)/l
+  const along=(p.x-A)*X+(p.z-B)*Z,side=(p.x-A)*Z-(p.z-B)*X,gap=2.6-abs(side)
+  if(gap>0&&along>-2.6&&along<l+1.5){const k=side<0?-gap:gap;p.x+=Z*k;p.z-=X*k}
+ }
+ $('#sports').hidden=$('#status').hidden=$('#advance').hidden=$('#slide').hidden=false;hudText($('#slide').firstChild,'슬라이딩');slideKey()
  hudText($('#advance').firstChild,'출발')
  ball.visible=spot.visible=true;bat.visible=mitt.visible=false
- hudText($('#zone'),c.n+' / 10　'+c.title+'　'+c.score+'점')
+ hudText($('#zone'),c.lesson?'튜토리얼 · '+c.lesson.title:c.n+' / 10　'+c.title+'　'+c.score+'점')
 }
 function missionInput(c,k){
  if(k==='KeyR'&&!c.go){
@@ -3203,9 +3236,9 @@ function fieldMenu(){
  for(const s of ['땅볼','뜬공','랜덤'])button(article,s+' 연습',()=>beginChallenge(s),s==='랜덤')
  button(article,'뒤로',close)
 }
-function beginChallenge(kind){
+function beginChallenge(kind,lesson=null){
  start()
- challenge={kind,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:0,score:0,swings:[]}
+ challenge={kind,lesson,combo:kind==='종합',match:kind==='경기'?{line:[[0,0],[0,0],[0,0]],inning:1,home:false,outs:0,strikes:0,bags:[],runs:[0,0]}:null,bat:kind==='bat',n:lesson?lessons()[lesson.i].n-1:0,score:0,swings:[]}
  hud.className=challenge.bat?'training batting':'training fielding'
  nextBall()
 }
@@ -3244,13 +3277,14 @@ function nextBall(){
 }
 function endChallenge(){
  $('#relay').hidden=true
- challenge=null;hud.className='';mode('menu');$('#radar').hidden=true
+ challenge=null;slideKey();hud.className='';mode('menu');$('#radar').hidden=true
  $('#hitBall').disabled=$('#throwBall').disabled=$('#catchBall').disabled=false
  $('#catchBall').firstChild.textContent='캐칭';$('#throwBall').firstChild.textContent='슈팅'
 }
 function challengePause(){
- popup('일시정지','중간에 나가면 이번 도전은 저장되지 않아요.')
- button(article,'계속하기',close,true);button(article,'도전 종료',endChallenge)
+ const lesson=challenge.lesson
+ popup('일시정지',lesson?'튜토리얼은 건너뛸 수 있어요.':'중간에 나가면 이번 도전은 저장되지 않아요.')
+ button(article,'계속하기',close,true);if(lesson)button(article,'건너뛰고 바로 도전',startSolo);button(article,'도전 종료',endChallenge)
 }
 function trainingKey(k){
  const c=challenge
@@ -3274,12 +3308,14 @@ function trainingKey(k){
  }
 }
 const throwTime=c=>c.easy?4:2
+// In the challenges F is the glove, so sliding and diving are on C; everywhere else the button says F.
+function slideKey(){const k=$('#slide kbd');if(k)hudText(k,challenge?'C':'F')}
 function trainingHUD(){
  const c=challenge
  $('#relay').hidden=!(c.match&&c.stage==='caught'&&c.match.bags.includes(1)&&c.match.outs<2)
  $('#sports').hidden=$('#status').hidden=false
  $('#slide').hidden=c.bat||c.stage!=='live'
- hudText($('#slide').firstChild,'다이빙')
+ hudText($('#slide').firstChild,'다이빙');slideKey()
  $('#hitBall').hidden=!c.bat;$('#hitBall').disabled=!!wait||c.swing!==null||c.stage!=='live'
  $('#catchBall').hidden=c.bat||c.stage!=='live';$('#throwBall').hidden=c.bat||c.stage!=='caught'
  $('#throwBall').disabled=false;$('#catchBall').disabled=false
@@ -3288,7 +3324,7 @@ function trainingHUD(){
  const now=!wait&&c.stage==='live'&&(c.bat?left<.30&&c.swing===null:left<(c.easy?.6:.33))
  $('#status').className=now?'go':''
  statusLine=c.stage==='done'?c.msg:c.stage==='caught'?'1루 송구! · '+(throwTime(c)-c.t).toFixed(1)+'초':c.stage==='throw'?'1루 송구 중':wait?(c.bat?'투구 준비':c.fly?'뜬공 준비':'땅볼 준비'):c.bat?(c.swing!==null?'스윙':now?'지금 스윙!':'스윙까지 '+max(0,left-.15).toFixed(1)+'초'):now?'지금 캐치!':(c.fly?'뜬공':'땅볼')+' · '+(c.target<x?'오른쪽':'왼쪽')+' '+abs(c.target-x).toFixed(1)+' m'
- hudText($('#zone'),c.match?matchLine(c.match):c.combo?c.n+' / 10　'+c.score+'점':c.n+(c.bat?' / 10구　':' / 5회　')+c.score+(c.bat?'점':' 성공'))
+ hudText($('#zone'),c.lesson?'튜토리얼 · '+c.lesson.title:c.match?matchLine(c.match):c.combo?c.n+' / 10　'+c.score+'점':c.n+(c.bat?' / 10구　':' / 5회　')+c.score+(c.bat?'점':' 성공'))
 }
 function trainingStep(dt){
  const c=challenge
@@ -3341,6 +3377,7 @@ function trainingStep(dt){
  }else{
   if(c.bat){bp.addScaledVector(vel,dt);vel.y-=9.81*dt;bp.y=max(.11,bp.y);if(flight==='hit')pitch=min(.24,pitch+dt*.5)}
   if(c.t>(flight==='hit'?3.2:1.55)){
+   if(c.lesson)return lessonDone(c)
    if(c.match){if(c.match.over)return finishMatch(c.match);nextBall();return}
    if(c.n<((c.combo||c.bat)?10:5)){nextBall();return}
    endChallenge()
@@ -3354,7 +3391,7 @@ function trainingStep(dt){
  }
  if(c.runner){$('#advance').hidden=$('#slide').hidden=true;statusLine=c.msg;return}
  ball.visible=spot.visible=flight!=='held';spot.position.set(bp.x,.02,bp.z)
- zone.visible=bat.visible=c.bat;mitt.visible=!c.bat
+ zone.visible=bat.visible=c.bat;mitt.visible=!c.bat&&!third
  bat.position.set(x+.24,1.19,z-.45);bat.rotation.set(swing?-.12:.94,-(swing?1.5+2*(swing/.38-.6):1.22),0,'YXZ')
  mitt.position.set(x-.29*cos(yaw)-.63*sin(yaw),reach?1.52:1.06,z+.29*sin(yaw)-.63*cos(yaw))
  trainingHUD()
